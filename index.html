@@ -2622,9 +2622,31 @@ function finishTableOrder(id){
   navigate(currentPage);
 }
 
+function printDateInputValue(value){
+  const m=String(value||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})/);
+  if(m)return `${m[3]}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}T${String(m[4]).padStart(2,'0')}:${m[5]}`;
+  const d=new Date(value||Date.now());
+  if(Number.isNaN(d.getTime()))return '';
+  const pad=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function printedDateLabel(value){
+  if(!value)return now();
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?String(value):d.toLocaleString('pt-BR');
+}
+function escapePrintText(value){return String(value||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function printOrder(id){
+  const o=S.get('pp_orders',[]).find(x=>x.id===id);
+  if(!o)return;
+  openModal(`<div class="modal"><h3>🖨️ Preparar cupom</h3><p class="finance-muted" style="margin-bottom:14px">A data e a observação abaixo serão exibidas somente nesta impressão e não alteram o pedido salvo.</p><div class="form-row"><label>Data e hora da impressão</label><input id="print-date" type="datetime-local" value="${printDateInputValue(o.createdAt)}"></div><div class="form-row"><label>Observação na nota</label><textarea id="print-note" rows="3" placeholder="Ex.: pagamento recebido, observação para o cliente..."></textarea></div><div class="modal-footer"><button class="btn btn-gray" onclick="closeModal()">Cancelar</button><button class="btn btn-blue" onclick="printOrderNow(${id})">🖨️ Imprimir cupom</button></div></div>`);
+}
+function printOrderNow(id){
   const o = S.get('pp_orders', []).find(x => x.id === id);
   if(!o) return;
+  const printDate=printedDateLabel(document.getElementById('print-date')?.value||o.createdAt);
+  const printNote=escapePrintText(document.getElementById('print-note')?.value.trim());
+  closeModal();
   
   const printEl = document.getElementById('print-section');
   const tipoLabel = o.type === 'mesa' ? `Mesa ${o.tableId}` : o.type.charAt(0).toUpperCase() + o.type.slice(1);
@@ -2654,10 +2676,11 @@ function printOrder(id){
     ${sett.companyAddress ? `<p style="text-align:center; font-size:12px">${sett.companyAddress}</p>` : ''}
     <hr style="border:1px dashed #000; margin:10px 0">
     <p style="text-align:center">Pedido #${getOrderNumber(o)} - ${tipoLabel}</p>
-    <p>Data: ${o.createdAt}</p>
+    <p>Data: ${escapePrintText(printDate)}</p>
     <p>Cliente: ${o.client}</p>
     ${o.address ? `<p>Endereço: ${o.address}</p>` : ''}
     ${o.obs ? `<p>Obs: ${o.obs}</p>` : ''}
+    ${printNote ? `<p><strong>Observação:</strong> ${printNote}</p>` : ''}
     <table>
       <thead>
         <tr>
