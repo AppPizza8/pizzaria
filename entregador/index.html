@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pizzaria Patrício — Entregador</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fff8ec;color:#3b2416}
+  header{background:#3b2416;color:#fff;padding:18px 16px;position:sticky;top:0;z-index:2} h1{font-size:22px;margin:0} header p{margin:5px 0 0;color:#ffd9a8}
+  main{max-width:760px;margin:0 auto;padding:16px} .card{background:#fff;border:1px solid #ead9bd;border-radius:18px;padding:18px;margin:0 0 16px;box-shadow:0 4px 18px rgba(59,36,22,.08)}
+  .status{display:inline-block;padding:6px 10px;border-radius:999px;background:#fff1d6;color:#8a4b00;font-weight:800}.ready{background:#dcfce7;color:#166534}.delivery{background:#dbeafe;color:#1d4ed8}
+  h2{margin:10px 0 4px;font-size:24px}.addr{font-size:18px;line-height:1.4}.muted{color:#7a6654}.items{white-space:pre-line;background:#fff8ec;border-radius:12px;padding:12px;margin:12px 0;line-height:1.45}
+  .total{font-size:22px;font-weight:900}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.wide{grid-column:1/-1}
+  button,a.btn{border:0;border-radius:14px;padding:16px 12px;font-size:17px;font-weight:900;text-align:center;text-decoration:none;cursor:pointer}
+  .maps{background:#16a34a;color:#fff}.call{background:#f59e0b;color:#fff}.out{background:#2563eb;color:#fff}.done{background:#dc2626;color:#fff}.ghost{background:#eee;color:#3b2416}
+  input{width:100%;font-size:28px;letter-spacing:8px;text-align:center;padding:16px;border:2px solid #d8c3a5;border-radius:14px;margin:12px 0}
+  .error{color:#b91c1c;font-weight:800}.empty{text-align:center;padding:38px 18px;font-size:19px}.small{font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>🛵 Entregador — Pizzaria Patrício</h1><p>Pedidos online para entrega</p></header>
+<main id="app"></main>
+<script>
+const ENDPOINT = "https://pizzaria-patricio-pedidos.patriciopizzaria-0b3.workers.dev";
+const PIN_KEY = "pp_driver_pin";
+let timer = null;
+const app = document.querySelector("#app");
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (v) => Number(v || 0).toLocaleString("pt-BR", {style:"currency", currency:"BRL"});
+const statusLabel = {pending:"⏳ Aguardando", making:"🔥 Preparando", ready:"✅ Pronto para sair", delivery:"🛵 Em entrega"};
+const paymentLabel = (o) => o.payment === "pix" ? "📱 Pix — conferir comprovante" : o.payment === "cartao" ? "💳 Cartão" : o.changeForCents ? `💵 Dinheiro — troco para ${money(o.changeForCents/100)}` : "💵 Dinheiro";
+
+function showLogin(message="") {
+  clearInterval(timer);
+  app.innerHTML = `<section class="card"><h2>Código do entregador</h2>
+    <p class="addr">Digite o código criado no computador da pizzaria.</p>
+    ${message ? `<p class="error">${esc(message)}</p>` : ""}
+    <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••">
+    <button class="maps wide" id="enter" style="width:100%">Entrar</button></section>`;
+  document.querySelector("#enter").onclick = () => {
+    const pin = document.querySelector("#pin").value.trim();
+    if (!/^\d{4,8}$/.test(pin)) return showLogin("O código precisa ter de 4 a 8 números.");
+    localStorage.setItem(PIN_KEY, pin);
+    load();
+  };
+}
+
+async function api(path, options={}) {
+  const pin = localStorage.getItem(PIN_KEY) || "";
+  const response = await fetch(ENDPOINT + path, {...options, headers:{"Content-Type":"application/json","X-Driver-Pin":pin,...(options.headers||{})}});
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) { localStorage.removeItem(PIN_KEY); showLogin(data.error || "Código inválido."); throw new Error("unauthorized"); }
+  if (!response.ok || !data.ok) throw new Error(data.error || "Erro ao buscar pedidos.");
+  return data;
+}
+
+async function setStatus(id, status) {
+  await api(`/driver/orders/${encodeURIComponent(id)}/status`, {method:"POST", body:JSON.stringify({status})});
+  load();
+}
+
+function orderCard(o) {
+  const items = (o.items || []).map(i => `${i.qty}x ${i.name}${i.size ? ` (${i.size})` : ""}${i.border && i.border !== "Sem Borda" ? ` · Borda ${i.border}` : ""}`).join("\n");
+  const phone = String(o.customer?.phone || "").replace(/\D/g,"");
+  const maps = o.location?.mapsUrl || (o.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.address)}` : "");
+  return `<article class="card">
+    <span class="status ${esc(o.deliveryStatus)}">${esc(statusLabel[o.deliveryStatus] || o.deliveryStatus)}</span>
+    <h2>${esc(o.customer?.name || "Cliente")}</h2>
+    <div class="addr">📍 ${esc(o.address || "Sem endereço escrito")}</div>
+    ${o.location ? `<div class="muted">Localização enviada pelo cliente${o.location.accuracy ? ` · precisão ~${esc(o.location.accuracy)}m` : ""}</div>` : `<div class="muted">Cliente não enviou localização exata.</div>`}
+    <div class="items">${esc(items)}</div>
+    <div>${esc(paymentLabel(o))}</div><div class="total">Total: ${money(o.total)}</div>
+    ${o.obs ? `<p class="muted">📝 ${esc(o.obs)}</p>` : ""}
+    <div class="grid">
+      ${maps ? `<a class="btn maps wide" target="_blank" rel="noopener" href="${esc(maps)}">📍 Abrir localização</a>` : ""}
+      ${phone ? `<a class="btn call" href="tel:+55${esc(phone)}">📞 Ligar</a><a class="btn call" target="_blank" rel="noopener" href="https://wa.me/55${esc(phone)}">💬 WhatsApp</a>` : ""}
+      ${o.deliveryStatus !== "delivery" ? `<button class="out" data-out="${esc(o.id)}">🛵 Saiu para entrega</button>` : ""}
+      <button class="done" data-done="${esc(o.id)}">✅ Entregue</button>
+    </div></article>`;
+}
+
+async function load() {
+  if (!localStorage.getItem(PIN_KEY)) return showLogin();
+  try {
+    const data = await api("/driver/orders");
+    const orderRank = {ready:0, delivery:1, making:2, pending:3};
+    const orders = [...data.orders].sort((a,b) => (orderRank[a.deliveryStatus] ?? 9) - (orderRank[b.deliveryStatus] ?? 9));
+    app.innerHTML = `${orders.length ? orders.map(orderCard).join("") : `<section class="card empty">🍕<br>Nenhum pedido online para entrega agora.</section>`}
+      <button class="ghost" id="refresh" style="width:100%">↻ Atualizar</button>
+      <p class="muted small" style="text-align:center">Atualiza sozinho a cada 10 segundos.</p>
+      <button class="ghost" id="logout" style="width:100%">Trocar código</button>`;
+    document.querySelector("#refresh").onclick = load;
+    document.querySelector("#logout").onclick = () => { localStorage.removeItem(PIN_KEY); showLogin(); };
+    document.querySelectorAll("[data-out]").forEach(b => b.onclick = () => setStatus(b.dataset.out, "delivery"));
+    document.querySelectorAll("[data-done]").forEach(b => b.onclick = () => { if (confirm("Confirmar que este pedido foi entregue?")) setStatus(b.dataset.done, "done"); });
+    clearInterval(timer); timer = setInterval(load, 10000);
+  } catch (e) {
+    if (e.message !== "unauthorized") app.innerHTML = `<section class="card"><p class="error">Não consegui buscar os pedidos. Confira a internet.</p><button class="maps" onclick="load()" style="width:100%">Tentar de novo</button></section>`;
+  }
+}
+load();
+</script>
+</body>
+</html>
