@@ -316,16 +316,8 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <input type="password" id="login-pass" placeholder="Senha" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
     <button onclick="doLogin()">Entrar</button>
     <div class="login-error" id="login-error">⚠ Usuário ou senha incorretos.</div>
-    <div style="margin-top:20px;padding:14px;background:#0d1117;border-radius:10px;text-align:left;font-size:12px;color:#8b949e;border:1px solid #30363d">
-      <div style="font-weight:700;color:#e6edf3;margin-bottom:8px">🔑 Acessos padrão (senha: <span style='color:#e63946'>pizza123</span>)</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <span>👑 admin</span><span>👔 gerente</span>
-        <span>💰 caixa</span><span>👨‍🍳 cozinha</span>
-        <span>🛵 entregador</span>
-      </div>
-      <div style="margin-top:8px;color:#6e7681;font-size:11px">Altere as senhas em Minha Conta após o login</div>
-    </div>
   </div>
+</div>
 </div>
 
 <!-- APP -->
@@ -460,6 +452,16 @@ function initData(){
     S.set('pp_users',users);
   }
   S.set('pp_v2','1');
+  try {
+    const backupKey = 'pp_backup_' + new Date().toISOString().split('T')[0];
+    if (!localStorage.getItem(backupKey)) {
+      const snapshot = {};
+      SYNC_KEYS.forEach(k => snapshot[k] = S.get(k));
+      snapshot.pp_settings = S.get('pp_settings');
+      localStorage.setItem(backupKey, JSON.stringify(snapshot));
+      Object.keys(localStorage).filter(k => k.startsWith('pp_backup_')).sort().slice(0, -7).forEach(k => localStorage.removeItem(k));
+    }
+  } catch(e) { console.warn('Backup automático local não coube', e); }
   if(!S.get('pp_orders',null)) S.set('pp_orders',[]);
   if(!S.get('pp_tables',null)){
     S.set('pp_tables', Array.from({length:12},(_,i)=>({id:i+1,status:'free',orderId:null})));
@@ -471,7 +473,7 @@ function initData(){
       companyCnpj: '',
       companyPhone: '',
       companyAddress: '',
-      deliveryFee: 5.00,
+      deliveryFee: 0,
       serviceFee: 0
     });
   }
@@ -587,8 +589,15 @@ function initData(){
   const currentProducts = S.get('pp_products', []);
   const isOldMenu = currentProducts.length === 0 || currentProducts.some(p => p.name === 'Margherita' && p.sizes && p.sizes[0].price === 26);
   
-  // Forçar atualização absoluta para o novo cardápio
-  S.set('pp_products', newProducts);
+  if (!currentProducts.length || isOldMenu) {
+    S.set('pp_products', newProducts);
+  } else {
+    const mergedProducts = [...currentProducts];
+    newProducts.forEach(product => {
+      if (!mergedProducts.find(item => item.id === product.id)) mergedProducts.push(product);
+    });
+    S.set('pp_products', mergedProducts);
+  }
   S.set('pp_products_v3', 'final_version');
 }
 
@@ -602,6 +611,13 @@ function doLogin(){
   const p=document.getElementById('login-pass').value;
   const user=S.get('pp_users',[]).find(x=>x.username===u&&x.password===p&&x.active);
   if(!user){document.getElementById('login-error').style.display='block';return;}
+  if (p === 'pizza123') {
+    const newPassword = window.prompt('Por segurança, crie uma nova senha para este usuário (mínimo 6 caracteres):');
+    if (!newPassword || newPassword.length < 6) { alert('Senha não alterada. Login cancelado por segurança.'); return; }
+    const users = S.get('pp_users', []);
+    const savedUser = users.find(x => x.id === user.id);
+    if (savedUser) { savedUser.password = newPassword; S.set('pp_users', users); user.password = newPassword; }
+  }
   currentUser=user;
   document.getElementById('login-error').style.display='none';
   document.getElementById('login-screen').style.display='none';
@@ -1699,6 +1715,9 @@ function delivery(el){
         <div class="dc-info">
           <div class="dc-name">${o.client} — ${fmt(o.total)}</div>
           <div class="dc-addr">📍 ${o.address||'Sem endereço'}</div>
+          ${o.location?.mapsUrl?`<div style="margin-top:6px"><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${o.location.mapsUrl}">📍 Abrir localização</a></div>`:''}
+          ${o.clientPhone?`<div class="dc-items">📞 ${o.clientPhone}</div>`:''}
+          ${o.obs?`<div class="dc-items">📝 ${o.obs}</div>`:''}
           <div class="dc-items">${o.items?.map(i=>`${i.qty}x ${itemDisplayName(i)}`).join(', ')}</div>
         </div>
         <div style="text-align:right">
@@ -1762,10 +1781,10 @@ function products(el){
   const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]);
   const body=productsView==='promotions'?`
     <div class="table-box"><table><thead><tr><th>#</th><th>Promoção</th><th>Itens incluídos</th><th>Preço</th><th>Status</th><th>Ações</th></tr></thead><tbody>
-      ${promotions.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.items||'-'}</td><td><strong style="color:#f0c000">${fmt(p.price)}</strong></td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativa':'Inativa'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openPromotionForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="togglePromotion(${p.id})">${p.active?'Desativar':'Ativar'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deletePromotion(${p.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Nenhuma promoção cadastrada.</td></tr>'}
+      ${promotions.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.items||'-'}</td><td><strong style="color:#f0c000">${fmt(p.price)}</strong></td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativa':'Inativa'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openPromotionForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="togglePromotion(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deletePromotion(${p.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Nenhuma promoção cadastrada.</td></tr>'}
     </tbody></table></div>`:`
     <div class="table-box"><table><thead><tr><th>#</th><th>Nome</th><th>Categoria</th><th>Tamanhos e Preços</th><th>Status</th><th>Ações</th></tr></thead><tbody>
-      ${items.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.category}</td><td style="font-size:12px">${p.sizes?.map(s=>`<span style="background:var(--card2);padding:2px 8px;border-radius:10px;margin:2px;display:inline-block">${s.name}: ${fmt(s.price)}</span>`).join('')||'-'}</td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativo':'Inativo'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openProductForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleProduct(${p.id})">${p.active?'Desativar':'Ativar'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteProduct(${p.id})">🗑</button></td></tr>`).join('')}
+      ${items.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.category}</td><td style="font-size:12px">${p.sizes?.map(s=>`<span style="background:var(--card2);padding:2px 8px;border-radius:10px;margin:2px;display:inline-block">${s.name}: ${fmt(s.price)}</span>`).join('')||'-'}</td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openProductForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleProduct(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteProduct(${p.id})">🗑</button></td></tr>`).join('')}
     </tbody></table></div>`;
   el.innerHTML=`<div class="page-header" style="margin-bottom:16px"><h2>${productsView==='promotions'?'⚡ Promoções':'🍕 Produtos'}</h2><button class="btn btn-red" onclick="${productsView==='promotions'?'openPromotionForm()':'openProductForm()'}">+ ${productsView==='promotions'?'Nova Promoção':'Novo Produto'}</button></div><div class="cat-tabs" style="margin-bottom:16px"><button class="cat-tab ${productsView==='catalog'?'active':''}" onclick="switchProductsView('catalog')">🍕 Catálogo</button><button class="cat-tab ${productsView==='promotions'?'active':''}" onclick="switchProductsView('promotions')">⚡ Promoções</button></div><div id="prod-alert" class="alert"></div>${body}`;
 }
@@ -2764,6 +2783,467 @@ initData();
     try{const cfg=JSON.parse(saved);setTimeout(()=>{if(setupFirebase(cfg)){console.log('☁️ Firebase conectado');updateSyncUI('ok');}},500);}catch(e){}
   }else updateSyncUI();
 })();
+</script>
+<script>
+/* ============================================================
+   Pizzaria Patrício — importar pedidos do cardápio online
+   ------------------------------------------------------------
+   Arquivo separado: NÃO foi aplicado no sistema real.
+   Para usar depois (com backup feito), colar o conteúdo deste
+   arquivo dentro de um <script> no fim do index.html do sistema,
+   depois do script principal, antes de </body>.
+
+   Segurança:
+   - O token NÃO fica escrito neste arquivo nem no repositório.
+   - Na primeira vez, o botão "📥 Pedidos online" pede o endereço
+     da caixa de pedidos e o token, e guarda só no navegador do
+     computador da pizzaria (localStorage).
+   - Nunca mande esse token por chat/WhatsApp.
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var CONFIG_KEY = "pp_online_orders_config"; // {endpoint} — sem token
+  var TOKEN_KEY = "pp_online_orders_token";   // só neste computador
+  var POLL_MS = 15000;
+
+  var timer = null;
+  var polling = false;
+  var audioCtx = null;
+
+  function storageGet(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function storageSet(key, value) {
+    localStorage.setItem(key, JSON.stringify(value));
+  }
+
+  function getConfig() {
+    var config = storageGet(CONFIG_KEY, {}) || {};
+    return {
+      endpoint: String(config.endpoint || "https://pizzaria-patricio-pedidos.patriciopizzaria-0b3.workers.dev").replace(/\/+$/, ""),
+      token: String(localStorage.getItem(TOKEN_KEY) || ""),
+    };
+  }
+
+  function configure() {
+    var current = getConfig();
+    var endpoint = window.prompt(
+      "Endereço da caixa de pedidos (Worker Cloudflare), sem /orders no fim.\nEx.: https://pizzaria-patricio-pedidos.seu-usuario.workers.dev",
+      current.endpoint || ""
+    );
+    if (endpoint === null) return false;
+    endpoint = endpoint.trim().replace(/\/+$/, "").replace(/\/orders$/, "");
+    if (!/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(endpoint)) {
+      window.alert("Endereço inválido: precisa começar com https://");
+      return false;
+    }
+    var token = window.prompt(
+      "Token secreto da caixa de pedidos.\nEle fica guardado só neste computador. Não mande por chat.",
+      ""
+    );
+    if (token === null) return false;
+    token = token.trim();
+    if (!token && !current.token) {
+      window.alert("Token vazio: nada foi salvo.");
+      return false;
+    }
+    storageSet(CONFIG_KEY, { endpoint: endpoint });
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    window.alert("Pedidos online configurados neste computador. ✅");
+    return true;
+  }
+
+  function clearToken() {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(CONFIG_KEY);
+  }
+
+  /* ---------- Conversão para o formato do sistema atual ---------- */
+  function paymentLabel(order) {
+    if (order.payment === "pix") return "Pix (cardápio online)";
+    if (order.payment === "cartao") return "Cartão (cardápio online)";
+    if (order.payment === "dinheiro") {
+      if (order.changeForCents) {
+        return "Dinheiro (troco para R$ " + (order.changeForCents / 100).toFixed(2).replace(".", ",") + ")";
+      }
+      return "Dinheiro (cardápio online)";
+    }
+    return "Pendente";
+  }
+
+  function mapItem(item) {
+    var unitPrice = (item.unitPriceCents || 0) / 100;
+    var basePrice = (item.basePriceCents || 0) / 100;
+    return {
+      id: item.productId,
+      name: item.name,
+      category: item.category || (item.kind === "pizza" ? "Pizza" : item.kind),
+      size: item.size || "",
+      border: item.border || "",
+      qty: item.qty,
+      unitPrice: unitPrice,
+      basePrice: basePrice,
+      price: unitPrice * item.qty,
+      obs: item.obs || "",
+      isHalfHalf: Boolean(item.isHalfHalf),
+      flavors: item.flavors || null,
+    };
+  }
+
+  // helpers: funções do sistema atual quando existirem; senão, equivalentes locais.
+  function buildLocalOrder(remote, orders, helpers) {
+    var nextId = helpers.nextId || function (arr) {
+      return arr.length ? Math.max.apply(null, arr.map(function (x) { return Number(x.id) || 0; })) + 1 : 1;
+    };
+    var dailyNumber = helpers.getNextDailyOrderNumber
+      ? helpers.getNextDailyOrderNumber()
+      : nextId(orders);
+    var now = helpers.now || function () { return new Date().toLocaleString("pt-BR"); };
+    var total = typeof remote.total === "number" ? remote.total : (remote.totalCents || 0) / 100;
+    var obsParts = [];
+    if (remote.obs) obsParts.push(remote.obs);
+    if (remote.customer && remote.customer.phone) obsParts.push("Tel: " + remote.customer.phone);
+    if (remote.location && remote.location.mapsUrl) {
+      obsParts.push("Localização: " + remote.location.mapsUrl + (remote.location.accuracy ? " (precisão ~" + remote.location.accuracy + "m)" : ""));
+    }
+
+    return {
+      id: nextId(orders),
+      dailyNumber: dailyNumber,
+      client: (remote.customer && remote.customer.name) || "Cliente online",
+      clientPhone: (remote.customer && remote.customer.phone) || "",
+      address: remote.type === "delivery" ? (remote.address || "") : "",
+      tableId: null,
+      type: remote.type === "retirada" ? "retirada" : "delivery",
+      items: (remote.items || []).map(mapItem),
+      subtotal: total,
+      discountType: "value",
+      discountInput: 0,
+      discountAmount: 0,
+      additionType: "value",
+      additionInput: 0,
+      additionAmount: 0,
+      total: total,
+      payment: paymentLabel(remote),
+      obs: obsParts.join(" · "),
+      status: "pending",
+      createdAt: now(),
+      createdBy: "cardapio-online",
+      source: "cardapio-online",
+      externalId: remote.externalId || remote.id,
+      externalCreatedAt: remote.createdAt || null,
+      location: remote.location || null,
+    };
+  }
+
+  /* ---------- Alerta visual e sonoro (sem quebrar o sistema) ---------- */
+  function beep() {
+    try {
+      var AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      audioCtx = audioCtx || new AudioCtor();
+      if (audioCtx.state === "suspended") return; // navegador exige clique antes
+      [880, 1174].forEach(function (freq, i) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.value = 0.12;
+        osc.connect(gain).connect(audioCtx.destination);
+        var start = audioCtx.currentTime + i * 0.22;
+        osc.start(start);
+        osc.stop(start + 0.18);
+      });
+    } catch (e) { /* som é extra */ }
+  }
+
+  function toast(message) {
+    try {
+      var el = document.getElementById("pp-online-toast");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "pp-online-toast";
+        el.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:99999;background:#157347;color:#fff;" +
+          "font:700 17px system-ui,sans-serif;padding:16px 20px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw";
+        document.body.appendChild(el);
+      }
+      el.textContent = message;
+      el.style.display = "block";
+      setTimeout(function () { el.style.display = "none"; }, 8000);
+    } catch (e) { /* alerta é extra */ }
+  }
+
+  function refreshScreens() {
+    try {
+      if (typeof buildSidebar === "function") buildSidebar();
+      // Não recarrega o PDV para não atrapalhar um pedido sendo montado.
+      var page = typeof currentPage !== "undefined" ? currentPage : "";
+      if (["orders", "kitchen", "dashboard", "delivery", "mobileOrders"].includes(page) &&
+          typeof navigate === "function") {
+        navigate(page);
+      }
+    } catch (e) { /* se a tela não recarregar, o pedido já está salvo */ }
+  }
+
+  /* ---------- Busca, importação sem duplicar e ack ---------- */
+  function readOrders() {
+    if (typeof S !== "undefined" && S && typeof S.get === "function") return S.get("pp_orders", []) || [];
+    return storageGet("pp_orders", []) || [];
+  }
+  function writeOrders(orders) {
+    if (typeof S !== "undefined" && S && typeof S.set === "function") S.set("pp_orders", orders);
+    else storageSet("pp_orders", orders);
+  }
+
+  async function ack(config, externalId, importedOrderId) {
+    var response = await fetch(config.endpoint + "/orders/" + encodeURIComponent(externalId) + "/ack", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + config.token,
+      },
+      body: JSON.stringify({ importedOrderId: importedOrderId || null }),
+    });
+    if (!response.ok) throw new Error("ack falhou: " + response.status);
+  }
+
+  async function api(config, path, options) {
+    options = options || {};
+    options.headers = Object.assign({ Authorization: "Bearer " + config.token }, options.headers || {});
+    var response = await fetch(config.endpoint + path, options);
+    if (!response.ok) throw new Error(path + " falhou: " + response.status);
+    return response.json();
+  }
+
+  async function syncAvailability(config) {
+    var products = storageGet("pp_products", []) || [];
+    var unavailable = products.filter(function (p) { return p.active === false; }).map(function (p) { return p.id; });
+    await api(config, "/admin/availability", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unavailableProductIds: unavailable }),
+    });
+  }
+
+  async function syncStatuses(config) {
+    var data = await api(config, "/orders/recent");
+    var remoteOrders = Array.isArray(data.orders) ? data.orders : [];
+    var orders = readOrders();
+    var changed = false;
+    remoteOrders.forEach(function (remote) {
+      var local = orders.find(function (o) { return o.externalId === remote.id; });
+      if (!local) return;
+      if (["delivery", "done"].includes(remote.deliveryStatus) && local.status !== remote.deliveryStatus && local.status !== "cancelled") {
+        local.status = remote.deliveryStatus;
+        changed = true;
+      }
+    });
+    if (changed) { writeOrders(orders); refreshScreens(); }
+
+    // Manda para a tela do entregador o andamento feito no computador.
+    orders = readOrders();
+    for (var i = 0; i < orders.length; i += 1) {
+      var local = orders[i];
+      if (!local.externalId || !["pending", "making", "ready", "delivery", "done", "cancelled"].includes(local.status)) continue;
+      var remote = remoteOrders.find(function (o) { return o.id === local.externalId; });
+      if (remote && remote.deliveryStatus === local.status) continue;
+      if (remote && ["done", "cancelled"].includes(remote.deliveryStatus)) continue;
+      await api(config, "/orders/" + encodeURIComponent(local.externalId) + "/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: local.status }),
+      });
+    }
+  }
+
+  async function setDriverPin() {
+    var config = getConfig();
+    if (!config.endpoint || !config.token) {
+      if (!configure()) return;
+      config = getConfig();
+    }
+    var pin = window.prompt("Crie o código do entregador: de 4 a 8 números.\nO entregador vai digitar esse mesmo código no celular dele.", "");
+    if (pin === null) return;
+    pin = pin.trim();
+    if (!/^\d{4,8}$/.test(pin)) { window.alert("Código inválido: use de 4 a 8 números."); return; }
+    try {
+      await api(config, "/admin/driver-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pin }),
+      });
+      window.alert("Código do entregador criado. ✅\nEle entra em pizzaapp8.com.br/entregador e digita esse código.");
+    } catch (e) {
+      window.alert("Não consegui criar o código agora. Confira a internet e a configuração.");
+    }
+  }
+
+  async function pollNow() {
+    if (polling) return { imported: 0, skipped: true };
+    var config = getConfig();
+    if (!config.endpoint || !config.token) return { imported: 0, skipped: true, reason: "sem-configuracao" };
+    // Só busca com alguém logado no sistema (quando essa variável existe).
+    if (typeof currentUser !== "undefined" && !currentUser) return { imported: 0, skipped: true, reason: "sem-login" };
+    if (typeof document !== "undefined" && document.hidden) return { imported: 0, skipped: true, reason: "aba-oculta" };
+
+    polling = true;
+    try {
+      await syncAvailability(config);
+      var response = await fetch(config.endpoint + "/orders?status=pending&limit=50", {
+        headers: { Authorization: "Bearer " + config.token },
+      });
+      if (!response.ok) throw new Error("busca falhou: " + response.status);
+      var data = await response.json();
+      var remoteOrders = Array.isArray(data.orders) ? data.orders : [];
+      if (!remoteOrders.length) {
+        await syncStatuses(config);
+        return { imported: 0 };
+      }
+
+      var helpers = {
+        nextId: typeof nextId === "function" ? nextId : null,
+        getNextDailyOrderNumber: typeof getNextDailyOrderNumber === "function" ? getNextDailyOrderNumber : null,
+        now: typeof now === "function" ? now : null,
+      };
+
+      var imported = 0;
+      for (var i = 0; i < remoteOrders.length; i += 1) {
+        var remote = remoteOrders[i];
+        var externalId = remote.externalId || remote.id;
+        if (!externalId) continue;
+
+        var orders = readOrders();
+        var existing = orders.find(function (o) { return o.externalId === externalId; });
+        var localId;
+        if (existing) {
+          localId = existing.id; // já importado antes: não duplica, só confirma de novo
+        } else {
+          var localOrder = buildLocalOrder(remote, orders, helpers);
+          orders.push(localOrder);
+          writeOrders(orders);
+          // Só confirma (ack) depois de reler e ver o pedido salvo localmente.
+          var saved = readOrders().find(function (o) { return o.externalId === externalId; });
+          if (!saved) throw new Error("pedido não salvou localmente: " + externalId);
+          localId = saved.id;
+          imported += 1;
+        }
+        await ack(config, externalId, localId);
+      }
+
+      await syncStatuses(config);
+      if (imported > 0) {
+        toast("🍕 " + imported + (imported === 1 ? " novo pedido online!" : " novos pedidos online!"));
+        beep();
+        refreshScreens();
+      }
+      return { imported: imported };
+    } catch (error) {
+      console.warn("[pedidos-online]", error);
+      return { imported: 0, error: String(error && error.message || error) };
+    } finally {
+      polling = false;
+    }
+  }
+
+  var printHookInstalled = false;
+  function installPrintOnConfirm() {
+    if (printHookInstalled) return;
+    printHookInstalled = true;
+    ["advanceOrder", "kitchenStartOrder"].forEach(function (name) {
+      var original = window[name];
+      if (typeof original !== "function") return;
+      window[name] = function (id) {
+        var before = readOrders().find(function (o) { return o.id === id; });
+        var result = original.apply(this, arguments);
+        var after = readOrders().find(function (o) { return o.id === id; });
+        if (before && after && before.status === "pending" && after.status === "making" && typeof printOrderNow === "function") {
+          setTimeout(function () { printOrderNow(id); }, 300);
+        }
+        return result;
+      };
+    });
+  }
+
+  function start() {
+    installPrintOnConfirm();
+    if (timer) return;
+    timer = setInterval(pollNow, POLL_MS);
+    pollNow();
+  }
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  function addButton() {
+    if (document.getElementById("pp-online-btn")) return;
+    var btn = document.createElement("button");
+    btn.id = "pp-online-btn";
+    btn.type = "button";
+    btn.textContent = "📥 Pedidos online";
+    btn.title = "Buscar pedidos do cardápio online / configurar";
+    btn.style.cssText = "position:fixed;left:14px;bottom:14px;z-index:99998;background:#c81e1e;color:#fff;border:0;" +
+      "font:800 15px system-ui,sans-serif;padding:12px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
+    btn.onclick = async function () {
+      // Clique do usuário também libera o som do alerta nos próximos pedidos.
+      try {
+        var AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtor) { audioCtx = audioCtx || new AudioCtor(); await audioCtx.resume(); }
+      } catch (e) { /* sem som, tudo bem */ }
+      var config = getConfig();
+      if (!config.endpoint || !config.token) {
+        if (configure()) start();
+        return;
+      }
+      var result = await pollNow();
+      if (result.error) window.alert("Não consegui buscar os pedidos online agora.\nConfira a internet e a configuração.");
+      else if (!result.imported) window.alert("Nenhum pedido online novo no momento. ✅");
+    };
+    btn.oncontextmenu = function (event) {
+      event.preventDefault();
+      if (window.confirm("Reconfigurar endereço/token dos pedidos online neste computador?")) {
+        if (configure()) start();
+      }
+    };
+    document.body.appendChild(btn);
+
+    var driverBtn = document.createElement("button");
+    driverBtn.id = "pp-driver-btn";
+    driverBtn.type = "button";
+    driverBtn.textContent = "🛵 Código entregador";
+    driverBtn.title = "Criar ou trocar o código da tela do entregador";
+    driverBtn.style.cssText = "position:fixed;left:14px;bottom:64px;z-index:99998;background:#2563eb;color:#fff;border:0;" +
+      "font:800 15px system-ui,sans-serif;padding:12px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
+    driverBtn.onclick = setDriverPin;
+    document.body.appendChild(driverBtn);
+  }
+
+  var api = {
+    start: start,
+    stop: stop,
+    pollNow: pollNow,
+    configure: configure,
+    setDriverPin: setDriverPin,
+    clearToken: clearToken,
+    _buildLocalOrder: buildLocalOrder, // usado nos testes locais
+    _mapItem: mapItem,
+  };
+
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    window.PPOnlineOrders = api;
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () { addButton(); start(); });
+    } else {
+      addButton();
+      start();
+    }
+  }
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})();
+
 </script>
 </body>
 </html>
