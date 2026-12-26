@@ -3160,7 +3160,7 @@ initData();
       });
       window.alert("Código do entregador criado. ✅\nEle entra em pizzaapp8.com.br/entregador e digita esse código.");
     } catch (e) {
-      window.alert("Não consegui criar o código agora. Confira a internet e a configuração.");
+      window.alert("Não consegui criar o código agora. Confira a internet e a configuração.\nDetalhe: " + (e && e.message ? e.message : e));
     }
   }
 
