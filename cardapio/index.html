@@ -779,7 +779,7 @@ async function submitOrder(state) {
 
   // Sem endpoint configurado: demonstração honesta, sem fingir envio.
   if (!CONFIG.ordersEndpoint) {
-    showSuccess({ demo: true, summary });
+    showSuccess({ demo: true, summary, payment: state.payment, total });
     return;
   }
 
@@ -791,7 +791,7 @@ async function submitOrder(state) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || "Não foi possível enviar agora.");
-    showSuccess({ demo: false, summary, orderId: data.id });
+    showSuccess({ demo: false, summary, orderId: data.id, payment: state.payment, total });
   } catch (error) {
     button.disabled = false;
     button.textContent = `✅ Finalizar pedido · ${money(total)}`;
@@ -811,7 +811,7 @@ function whatsappLink(text) {
   return `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(text)}`;
 }
 
-function showSuccess({ demo, summary, orderId }) {
+function showSuccess({ demo, summary, orderId, payment, total }) {
   const shortId = orderId ? String(orderId).slice(0, 8).toUpperCase() : "";
   openSheet(`
     <div class="success">
@@ -820,12 +820,18 @@ function showSuccess({ demo, summary, orderId }) {
       <p>${demo
         ? "Isto foi só um teste: <b>o pedido NÃO foi enviado</b> para a pizzaria."
         : `Recebemos seu pedido${shortId ? ` <b>#${esc(shortId)}</b>` : ""}.<br>Se precisar falar com a gente, volte ao WhatsApp.`}</p>
+      ${payment === "pix" ? `<p style="font-size:18px"><b>📱 Agora pague o Pix de ${money(total)}</b><br>Chave: <b>${esc(CONFIG.pixKey)}</b>${CONFIG.pixName ? `<br>Nome: ${esc(CONFIG.pixName)}` : ""}<br>Depois do pagamento, volte ao WhatsApp e mande o comprovante. Seu pedido só começa a ser preparado depois que a pizzaria confirmar o Pix.</p><button class="chip" type="button" id="success-copy-pix">📋 Copiar chave Pix</button>` : ""}
       <div class="summary">${esc(summary)}</div>
       <button class="listen" type="button" id="success-listen">🔊 Ouvir o resumo</button>
-      ${CONFIG.whatsappNumber ? `<a class="whats-btn" href="${whatsappLink(`Olá! Acabei de fazer um pedido pelo cardápio${shortId ? ` (#${shortId})` : ""}.`)}">💬 Voltar ao WhatsApp</a>` : ""}
+      ${CONFIG.whatsappNumber ? `<a class="whats-btn" href="${whatsappLink(payment === "pix" ? `Olá! Fiz o pedido${shortId ? ` #${shortId}` : ""} pelo cardápio e vou mandar o comprovante do Pix de ${money(total)}.` : `Olá! Acabei de fazer um pedido pelo cardápio${shortId ? ` (#${shortId})` : ""}.`)}">${payment === "pix" ? "💬 Já paguei — mandar comprovante" : "💬 Voltar ao WhatsApp"}</a>` : ""}
       <button class="ghost-btn" type="button" id="success-close">🍕 Ver o cardápio de novo</button>
     </div>
   `);
+  const successCopyPix = $("#success-copy-pix");
+  if (successCopyPix) successCopyPix.onclick = async () => {
+    try { await navigator.clipboard.writeText(CONFIG.pixKey); showToast("✅ Chave Pix copiada!"); }
+    catch { showToast(`Chave Pix: ${CONFIG.pixKey}`); }
+  };
   $("#success-listen").onclick = () => speak(demo
     ? "Pedido de demonstração. Ele não foi enviado para a pizzaria."
     : "Pedido enviado com sucesso. Obrigado!");
