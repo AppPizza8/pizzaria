@@ -2850,9 +2850,12 @@ initData();
 
   function getConfig() {
     var config = storageGet(CONFIG_KEY, {}) || {};
+    var token = String(localStorage.getItem(TOKEN_KEY) || "");
+    // Código de ativação de 6 números guardado por versão antiga não é token.
+    if (/^\d{6}$/.test(token)) token = "";
     return {
       endpoint: String(config.endpoint || "https://pizzaria-patricio-pedidos.patriciopizzaria-0b3.workers.dev").replace(/\/+$/, ""),
-      token: String(localStorage.getItem(TOKEN_KEY) || ""),
+      token: token,
     };
   }
 
@@ -3142,7 +3145,7 @@ initData();
   async function setDriverPin() {
     var config = getConfig();
     if (!config.endpoint || !config.token) {
-      if (!configure()) return;
+      if (!(await configure())) return;
       config = getConfig();
     }
     var pin = window.prompt("Crie o código do entregador: de 4 a 8 números.\nO entregador vai digitar esse mesmo código no celular dele.", "");
