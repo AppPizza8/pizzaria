@@ -723,7 +723,7 @@ function navigate(page){
   const el=document.getElementById('main-content');
   el.classList.remove('mobile-pdv-page');
   el.innerHTML='';
-  ({dashboard,pdv,mobileOrders,cashControl,orders,tables,delivery,kitchen,products,borders,clients,drivers,users,financeiro,account})[page]?.(el);
+  ({dashboard,pdv,mobileOrders,cashControl,orders,tables,delivery,kitchen,products,borders,clients,drivers,users,financeiro,settings,account})[page]?.(el);
 }
 
 // ============================================================
