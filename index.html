@@ -2856,7 +2856,7 @@ initData();
     };
   }
 
-  function configure() {
+  async function configure() {
     var current = getConfig();
     var endpoint = window.prompt(
       "Endereço da caixa de pedidos (Worker Cloudflare), sem /orders no fim.\nEx.: https://pizzaria-patricio-pedidos.seu-usuario.workers.dev",
@@ -2869,14 +2869,32 @@ initData();
       return false;
     }
     var token = window.prompt(
-      "Token secreto da caixa de pedidos.\nEle fica guardado só neste computador. Não mande por chat.",
+      "Digite o código de ativação de 6 números que o Moral te passou.\nEle vale por poucos minutos e só serve uma vez.",
       ""
     );
     if (token === null) return false;
     token = token.trim();
     if (!token && !current.token) {
-      window.alert("Token vazio: nada foi salvo.");
+      window.alert("Código vazio: nada foi salvo.");
       return false;
+    }
+    if (/^\d{6}$/.test(token)) {
+      try {
+        var pairRes = await fetch(endpoint + "/pair/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: token })
+        });
+        var pairData = await pairRes.json().catch(function () { return {}; });
+        if (!pairRes.ok || !pairData.ok || !pairData.token) {
+          window.alert(pairData.error || "Código não aceito. Peça um novo código ao Moral.");
+          return false;
+        }
+        token = pairData.token;
+      } catch (e) {
+        window.alert("Não consegui falar com a caixa de pedidos. Confira a internet e tente de novo.");
+        return false;
+      }
     }
     storageSet(CONFIG_KEY, { endpoint: endpoint });
     if (token) localStorage.setItem(TOKEN_KEY, token);
@@ -3258,17 +3276,17 @@ initData();
       } catch (e) { /* sem som, tudo bem */ }
       var config = getConfig();
       if (!config.endpoint || !config.token) {
-        if (configure()) start();
+        if (await configure()) start();
         return;
       }
       var result = await pollNow();
       if (result.error) window.alert("Não consegui buscar os pedidos online agora.\nConfira a internet e a configuração.");
       else if (!result.imported) window.alert("Nenhum pedido online novo no momento. ✅");
     };
-    btn.oncontextmenu = function (event) {
+    btn.oncontextmenu = async function (event) {
       event.preventDefault();
       if (window.confirm("Reconfigurar endereço/token dos pedidos online neste computador?")) {
-        if (configure()) start();
+        if (await configure()) start();
       }
     };
     document.body.appendChild(btn);
