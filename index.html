@@ -3058,7 +3058,7 @@ initData();
     if (!response.ok) throw new Error("ack falhou: " + response.status);
   }
 
-  async function api(config, path, options) {
+  async function apiCall(config, path, options) {
     options = options || {};
     options.headers = Object.assign({ Authorization: "Bearer " + config.token }, options.headers || {});
     var response = await fetch(config.endpoint + path, options);
@@ -3069,7 +3069,7 @@ initData();
   async function syncAvailability(config) {
     var products = storageGet("pp_products", []) || [];
     var unavailable = products.filter(function (p) { return p.active === false; }).map(function (p) { return p.id; });
-    await api(config, "/admin/availability", {
+    await apiCall(config, "/admin/availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ unavailableProductIds: unavailable }),
@@ -3088,7 +3088,7 @@ initData();
         changed = true;
       }
       var payment = String(order.payment || "").toLowerCase();
-      await api(config, "/admin/manual-order", {
+      await apiCall(config, "/admin/manual-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -3112,7 +3112,7 @@ initData();
   }
 
   async function syncStatuses(config) {
-    var data = await api(config, "/orders/recent");
+    var data = await apiCall(config, "/orders/recent");
     var remoteOrders = Array.isArray(data.orders) ? data.orders : [];
     var orders = readOrders();
     var changed = false;
@@ -3134,7 +3134,7 @@ initData();
       var remote = remoteOrders.find(function (o) { return o.id === local.externalId; });
       if (remote && remote.deliveryStatus === local.status) continue;
       if (remote && ["done", "cancelled"].includes(remote.deliveryStatus)) continue;
-      await api(config, "/orders/" + encodeURIComponent(local.externalId) + "/status", {
+      await apiCall(config, "/orders/" + encodeURIComponent(local.externalId) + "/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: local.status }),
@@ -3153,7 +3153,7 @@ initData();
     pin = pin.trim();
     if (!/^\d{4,8}$/.test(pin)) { window.alert("Código inválido: use de 4 a 8 números."); return; }
     try {
-      await api(config, "/admin/driver-pin", {
+      await apiCall(config, "/admin/driver-pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin: pin }),
