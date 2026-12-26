@@ -568,19 +568,25 @@ function itemMeta(item) {
   return parts.join(" · ");
 }
 
-function orderSummaryText(customer, type, address, paymentLabel, total) {
+function locationMapsLink(location) {
+  if (!location) return "";
+  return `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
+}
+
+function orderSummaryText(customer, type, address, paymentLabel, total, location = null) {
   const lines = cart.map((item) => {
     const meta = itemMeta(item);
     return `${item.qty}x ${item.name}${meta ? ` (${meta})` : ""} — ${money(item.unitPrice * item.qty)}`;
   });
   lines.push(`Total: ${money(total)} (entrega sem taxa)`);
   lines.push(type === "delivery" ? `Entregar para ${customer.name} em: ${address}` : `Retirada no balcão: ${customer.name}`);
+  if (type === "delivery" && location) lines.push(`Localização do cliente: ${locationMapsLink(location)}`);
   lines.push(`Pagamento: ${paymentLabel}`);
   return lines.join("\n");
 }
 
 function openCart() {
-  const state = { type: "delivery", payment: "pix" };
+  const state = { type: "delivery", payment: "pix", location: null, locationStatus: "" };
 
   function render() {
     const total = cartTotal();
@@ -623,7 +629,9 @@ function openCart() {
       <input class="text-input" id="f-phone" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="(DDD) número">
       ${state.type === "delivery" ? `
         <label class="field" for="f-address">Endereço de entrega</label>
-        <input class="text-input" id="f-address" maxlength="240" autocomplete="street-address" placeholder="Rua, número, bairro e referência">` : ""}
+        <input class="text-input" id="f-address" maxlength="240" autocomplete="street-address" placeholder="Rua, número, bairro e referência">
+        <button class="big-btn" type="button" id="share-location" style="margin-top:12px">📍 Enviar minha localização</button>
+        <p class="section-sub" id="location-status" style="margin-top:10px">${esc(state.locationStatus || "Toque no botão e permita a localização. Isso ajuda o entregador a achar sua casa.")}</p>` : ""}
 
       <div class="opt-label">Como vai pagar?</div>
       <div class="choice-grid" style="grid-template-columns:1fr 1fr 1fr">
@@ -675,6 +683,37 @@ function openCart() {
       updateCartBar(); rerender();
     });
     document.querySelectorAll("[data-remove]").forEach((btn) => btn.onclick = () => { cart.splice(Number(btn.dataset.remove), 1); updateCartBar(); rerender(); });
+    const locationButton = $("#share-location");
+    if (locationButton) locationButton.onclick = () => {
+      if (!navigator.geolocation) {
+        state.locationStatus = "Este celular não conseguiu enviar a localização. Escreva o endereço completo.";
+        rerender();
+        speak(state.locationStatus);
+        return;
+      }
+      locationButton.disabled = true;
+      locationButton.textContent = "📍 Procurando sua localização...";
+      speak("Toque em permitir para enviar sua localização.");
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          state.location = {
+            latitude: Number(position.coords.latitude.toFixed(7)),
+            longitude: Number(position.coords.longitude.toFixed(7)),
+            accuracy: Math.round(position.coords.accuracy || 0),
+          };
+          state.locationStatus = `✅ Localização pronta${state.location.accuracy ? ` (precisão de cerca de ${state.location.accuracy} metros)` : ""}. Confira o endereço escrito também.`;
+          rerender();
+          speak("Localização pronta. Confira o endereço e finalize o pedido.");
+        },
+        () => {
+          state.location = null;
+          state.locationStatus = "Não foi possível pegar a localização. Você pode tentar de novo ou escrever o endereço completo.";
+          rerender();
+          speak(state.locationStatus);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    };
     $("#type-delivery").onclick = () => { state.type = "delivery"; rerender(); };
     $("#type-pickup").onclick = () => { state.type = "retirada"; rerender(); };
     document.querySelectorAll("[data-pay]").forEach((btn) => btn.onclick = () => { state.payment = btn.dataset.pay; rerender(); });
@@ -716,6 +755,7 @@ async function submitOrder(state) {
     customer: { name, phone },
     type: state.type,
     address,
+    location: state.type === "delivery" ? state.location : null,
     payment: state.payment,
     changeFor,
     obs,
@@ -731,7 +771,7 @@ async function submitOrder(state) {
     })),
   };
   const paymentLabel = { pix: "Pix (pagar antes de preparar e mandar o comprovante)", dinheiro: changeFor ? `Dinheiro (troco para ${money(changeFor)})` : "Dinheiro", cartao: "Cartão" }[state.payment];
-  const summary = orderSummaryText({ name }, state.type, address, paymentLabel, total);
+  const summary = orderSummaryText({ name }, state.type, address, paymentLabel, total, state.location);
 
   const button = $("#submit-order");
   button.disabled = true;
