@@ -942,6 +942,12 @@ function dashboard(el){
   const topDrinks=Object.entries(drinkCounts).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const maxPizzaCount=topPizzas[0]?.[1]||1;
   const maxDrinkCount=topDrinks[0]?.[1]||1;
+  const doneOrders=orders.filter(o=>o.status==='done');
+  const avgTicket=doneOrders.length?doneOrders.reduce((sum,o)=>sum+(o.total||0),0)/doneOrders.length:0;
+  const hourCounts={}; orders.forEach(o=>{const m=String(o.createdAt||'').match(/(\d{1,2}):\d{2}/); if(m) hourCounts[m[1]]=(hourCounts[m[1]]||0)+1;});
+  const peakHour=Object.entries(hourCounts).sort((a,b)=>b[1]-a[1])[0];
+  const paymentTotals={Pix:0,Cartão:0,Dinheiro:0,Outros:0};
+  doneOrders.forEach(o=>{const pay=String(o.payment||'').toLowerCase(); const key=pay.includes('pix')?'Pix':pay.includes('cart')?'Cartão':pay.includes('dinheiro')?'Dinheiro':'Outros'; paymentTotals[key]+=(o.total||0);});
 
   el.innerHTML=`
   <div class="page-header">
@@ -984,6 +990,13 @@ function dashboard(el){
       <div class="metric-icon" style="background:rgba(230,57,70,.15)">❌</div>
       <div><div class="metric-val">${cancelled}</div><div class="metric-label">Cancelados</div><div class="metric-sub" style="color:var(--muted)">Total geral</div></div>
     </div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric-card"><div class="metric-icon" style="background:rgba(46,160,67,.15)">🧾</div><div><div class="metric-val">${fmt(avgTicket)}</div><div class="metric-label">Ticket médio</div><div class="metric-sub" style="color:var(--muted)">Pedidos concluídos</div></div></div>
+    <div class="metric-card"><div class="metric-icon" style="background:rgba(251,133,0,.15)">⏰</div><div><div class="metric-val">${peakHour?peakHour[0]+'h':'-'}</div><div class="metric-label">Horário de pico</div><div class="metric-sub" style="color:var(--muted)">${peakHour?peakHour[1]+' pedidos':'Sem dados'}</div></div></div>
+    <div class="metric-card"><div class="metric-icon" style="background:rgba(31,111,235,.15)">📱</div><div><div class="metric-val">${fmt(paymentTotals.Pix)}</div><div class="metric-label">Recebido em Pix</div><div class="metric-sub" style="color:var(--muted)">Pedidos concluídos</div></div></div>
+    <div class="metric-card"><div class="metric-icon" style="background:rgba(139,92,246,.15)">💳</div><div><div class="metric-val">${fmt(paymentTotals.Cartão)}</div><div class="metric-label">Recebido em cartão</div><div class="metric-sub" style="color:var(--muted)">Dinheiro: ${fmt(paymentTotals.Dinheiro)}</div></div></div>
   </div>
 
   <div class="finance-section" style="margin-bottom:20px">
@@ -1781,7 +1794,7 @@ function products(el){
   const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]);
   const body=productsView==='promotions'?`
     <div class="table-box"><table><thead><tr><th>#</th><th>Promoção</th><th>Itens incluídos</th><th>Preço</th><th>Status</th><th>Ações</th></tr></thead><tbody>
-      ${promotions.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.items||'-'}</td><td><strong style="color:#f0c000">${fmt(p.price)}</strong></td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativa':'Inativa'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openPromotionForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="togglePromotion(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deletePromotion(${p.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Nenhuma promoção cadastrada.</td></tr>'}
+      ${promotions.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.items||'-'}</td><td><strong style="color:#f0c000">${fmt(p.price)}</strong></td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativa':'Inativa'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openPromotionForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="togglePromotion(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deletePromotion(${p.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">Nenhuma promoção cadastrada.</td></tr>'}
     </tbody></table></div>`:`
     <div class="table-box"><table><thead><tr><th>#</th><th>Nome</th><th>Categoria</th><th>Tamanhos e Preços</th><th>Status</th><th>Ações</th></tr></thead><tbody>
       ${items.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.category}</td><td style="font-size:12px">${p.sizes?.map(s=>`<span style="background:var(--card2);padding:2px 8px;border-radius:10px;margin:2px;display:inline-block">${s.name}: ${fmt(s.price)}</span>`).join('')||'-'}</td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openProductForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleProduct(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteProduct(${p.id})">🗑</button></td></tr>`).join('')}
@@ -1940,13 +1953,14 @@ function clients(el){
     <button class="btn btn-red" onclick="openClientForm()">+ Novo Cliente</button>
   </div>
   <div class="table-box">
-    <table><thead><tr><th>#</th><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th>Ações</th></tr></thead>
+    <table><thead><tr><th>#</th><th>Nome</th><th>Telefone</th><th>Endereço</th><th>Pedidos</th><th>Total comprado</th><th>Ações</th></tr></thead>
     <tbody>
-      ${items.length===0?'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px">Nenhum cliente cadastrado</td></tr>':
-        items.map(c=>{const cnt=orders.filter(o=>o.client===c.name).length;return`<tr>
+      ${items.length===0?'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">Nenhum cliente cadastrado</td></tr>':
+        items.map(c=>{const clientOrders=orders.filter(o=>o.client===c.name);const cnt=clientOrders.length;const spent=clientOrders.filter(o=>o.status==='done').reduce((sum,o)=>sum+(o.total||0),0);return`<tr>
         <td>${c.id}</td><td><strong>${c.name}</strong></td><td>${c.phone||'-'}</td><td>${c.address||'-'}</td>
-        <td>${cnt} pedidos</td>
+        <td>${cnt} pedidos</td><td>${fmt(spent)}</td>
         <td class="row-actions">
+          <button class="btn btn-green btn-xs" onclick="repeatLastOrder(${c.id})">🔁 Repetir último</button>
           <button class="btn btn-blue btn-xs" onclick="openClientForm(${c.id})">✏️</button>
           <button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteClient(${c.id})">🗑</button>
         </td>
@@ -1981,6 +1995,19 @@ function saveClient(id){
   S.set('pp_clients',items);closeModal();navigate('clients');
 }
 
+function repeatLastOrder(clientId){
+  const client=S.get('pp_clients',[]).find(c=>c.id===clientId);
+  const orders=S.get('pp_orders',[]);
+  const last=[...orders].reverse().find(o=>o.client===client?.name&&o.status!=='cancelled');
+  if(!client||!last){alert('Este cliente ainda não tem pedido para repetir.');return;}
+  if(!confirm('Criar um novo pedido igual ao último de '+client.name+'?'))return;
+  const copy=JSON.parse(JSON.stringify(last));
+  copy.id=nextId(orders); copy.dailyNumber=typeof getNextDailyOrderNumber==='function'?getNextDailyOrderNumber():copy.id;
+  copy.status='pending'; copy.createdAt=new Date().toLocaleString('pt-BR'); copy.createdBy=currentUser?.username||'sistema';
+  delete copy.externalId; delete copy.externalCreatedAt;
+  orders.push(copy); S.set('pp_orders',orders); navigate('orders');
+}
+
 function deleteClient(id){
   if(!confirm('Excluir este cliente?'))return;
   S.set('pp_clients',S.get('pp_clients',[]).filter(c=>c.id!==id));
@@ -2001,7 +2028,7 @@ function drivers(el){
   <div class="table-box">
     <table><thead><tr><th>#</th><th>Nome</th><th>Usuário</th><th>Status</th><th>Entregas</th><th>Ações</th></tr></thead>
     <tbody>
-      ${items.length===0?'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px">Nenhum entregador cadastrado</td></tr>':
+      ${items.length===0?'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">Nenhum entregador cadastrado</td></tr>':
         items.map(u=>{const cnt=orders.filter(o=>o.status==='done').length;return`<tr>
         <td>${u.id}</td><td><strong>${u.name}</strong></td><td>${u.username}</td>
         <td><span class="badge ${u.active?'badge-active':'badge-inactive'}">${u.active?'Ativo':'Inativo'}</span></td>
@@ -2117,7 +2144,7 @@ function cashSummary(){
 function unlockFinance(){const pass=document.getElementById('finance-pass')?.value||'';const cfg=S.get('pp_finance_settings',{});if(pass===cfg.financePassword){financeUnlockedSession=true;navigate('financeiro')}else{const e=document.getElementById('finance-lock-error');if(e)e.textContent='Senha financeira incorreta.'}}
 function lockFinance(){financeUnlockedSession=false;navigate('financeiro')}
 function financeAccountRows(){return S.get('pp_finance_accounts',[]).map(a=>{const rem=Math.max(0,(Number(a.goal)||0)-(Number(a.accumulated)||0)),pct=Math.min(100,((Number(a.accumulated)||0)/(Number(a.goal)||1))*100),daily=rem/finDaysLeft(a);return `<tr><td>${a.name}</td><td>${fmt(a.goal)}</td><td>${fmt(a.accumulated)}</td><td>${fmt(rem)}</td><td>${fmt(daily)}</td><td>${a.dueDate?finLabelDate(a.dueDate):`${a.days||'-'} dias`}</td><td><span class="finance-tag" style="${a.status==='paid'||pct>=100?'background:rgba(46,160,67,.15);color:#3fb950':''}">${a.status==='paid'?'PAGA':pct>=100?'META ATINGIDA':'ABERTA'}</span></td><td class="row-actions"><button class="btn btn-gray btn-xs" onclick="openFinancialAccount(${a.id})">Editar</button>${a.status!=='paid'?`<button class="btn btn-green btn-xs" onclick="markFinancialAccountPaid(${a.id})">Pagar</button>`:''}<button class="btn btn-gray btn-xs" onclick="deleteFinancialAccount(${a.id})">Excluir</button></td></tr>`}).join('')||'<tr><td colspan="8" class="finance-muted" style="text-align:center;padding:20px">Nenhuma conta cadastrada.</td></tr>'}
-function financeHistoryRows(){const type=document.getElementById('fin-history-type')?.value||'all',cat=document.getElementById('fin-history-cat')?.value||'all',from=document.getElementById('fin-history-from')?.value||'',to=document.getElementById('fin-history-to')?.value||'';const rows=S.get('pp_finance_movements',[]).filter(m=>(type==='all'||m.type===type)&&(cat==='all'||m.category===cat)&&(!from||finDateKey(m.date)>=from)&&(!to||finDateKey(m.date)<=to)).reverse();return rows.map(m=>`<tr><td>${finLabelDate(m.date)}</td><td><span class="finance-tag">${m.type==='entrada'?'Entrada':'Saída'}</span></td><td>${finMovementLabel(m.category)}</td><td>${m.description||'-'}</td><td style="color:${m.type==='entrada'?'#3fb950':'#ff7b72'};font-weight:700">${m.type==='entrada'?'+':'-'} ${fmt(m.value)}</td><td>${m.notes||'-'}</td></tr>`).join('')||'<tr><td colspan="6" class="finance-muted" style="text-align:center;padding:20px">Nenhum lançamento encontrado.</td></tr>'}
+function financeHistoryRows(){const type=document.getElementById('fin-history-type')?.value||'all',cat=document.getElementById('fin-history-cat')?.value||'all',from=document.getElementById('fin-history-from')?.value||'',to=document.getElementById('fin-history-to')?.value||'';const rows=S.get('pp_finance_movements',[]).filter(m=>(type==='all'||m.type===type)&&(cat==='all'||m.category===cat)&&(!from||finDateKey(m.date)>=from)&&(!to||finDateKey(m.date)<=to)).reverse();return rows.map(m=>`<tr><td>${finLabelDate(m.date)}</td><td><span class="finance-tag">${m.type==='entrada'?'Entrada':'Saída'}</span></td><td>${finMovementLabel(m.category)}</td><td>${m.description||'-'}</td><td style="color:${m.type==='entrada'?'#3fb950':'#ff7b72'};font-weight:700">${m.type==='entrada'?'+':'-'} ${fmt(m.value)}</td><td>${m.notes||'-'}</td></tr>`).join('')||'<tr><td colspan="7" class="finance-muted" style="text-align:center;padding:20px">Nenhum lançamento encontrado.</td></tr>'}
 function filterFinanceHistory(){const el=document.getElementById('fin-history-body');if(el)el.innerHTML=financeHistoryRows()}
 function financeRenderUnlocked(el){
   const s=finSummary(),cash=cashSummary(),cfg=S.get('pp_finance_settings',{}),accounts=S.get('pp_finance_accounts',[]),purchases=S.get('pp_finance_purchases',[]),reserves=S.get('pp_finance_reserves',[]),closings=S.get('pp_finance_closings',[]),capitalTarget=Number(cfg.capitalGoal)||4000,capitalSaved=s.movements.filter(m=>m.type==='saida'&&m.category==='capital').reduce((t,m)=>t+(Number(m.value)||0),0),goodsTarget=(Number(cfg.goodsDaily)||166.67)*30,goodsUsed=purchases.reduce((t,p)=>t+(Number(p.value)||0),0),cheeseTarget=(Number(cfg.cheeseDaily)||230)*(Number(cfg.operatingDaysPerWeek)||4),cheeseSaved=reserves.filter(r=>r.category==='queijo').reduce((t,r)=>t+(Number(r.value)||0),0);
@@ -2132,7 +2159,7 @@ function financeRenderUnlocked(el){
     <div class="finance-section"><h3>Reservas diárias</h3><div class="finance-scroll"><table><thead><tr><th>Obrigação</th><th>Necessário/dia</th><th>Acumulado</th><th>Falta no ciclo</th><th>Ação</th></tr></thead><tbody>${targetRows}</tbody></table></div></div>
     <div class="finance-section"><h3>Lançamentos financeiros <button class="btn btn-blue btn-sm" onclick="openFinancialMovement()">+ Novo lançamento</button></h3><div class="finance-action-row"><select id="fin-history-type" onchange="filterFinanceHistory()"><option value="all">Todos os tipos</option><option value="entrada">Entradas</option><option value="saida">Saídas</option></select><select id="fin-history-cat" onchange="filterFinanceHistory()"><option value="all">Todas as categorias</option><option value="mercadoria">Mercadoria</option><option value="queijo">Queijo</option><option value="retirada">Retirada pessoal</option><option value="conta">Conta</option><option value="capital">Capital de giro</option><option value="outros">Outros</option></select><input id="fin-history-from" type="date" onchange="filterFinanceHistory()"><input id="fin-history-to" type="date" onchange="filterFinanceHistory()"></div><div class="finance-scroll"><table><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Valor</th><th>Observação</th></tr></thead><tbody id="fin-history-body">${financeHistoryRows()}</tbody></table></div></div>
     <div class="finance-grid-2"><div class="finance-section"><h3>Fechamento diário <button class="btn btn-blue btn-sm" onclick="closeFinancialDay()">Fechar o dia</button></h3><p class="finance-muted">Registre o resultado do dia sem apagar o histórico.</p><div class="finance-scroll"><table><thead><tr><th>Data</th><th>Faturamento</th><th>Entradas</th><th>Saídas</th><th>Reservado</th><th>Retiradas</th><th>Saldo</th></tr></thead><tbody>${closings.slice().reverse().map(c=>`<tr><td>${finLabelDate(c.date)}</td><td>${fmt(c.revenue)}</td><td>${fmt(c.income)}</td><td>${fmt(c.out)}</td><td>${fmt(c.reserved)}</td><td>${fmt(c.personal)}</td><td><strong>${fmt(c.balance)}</strong></td></tr>`).join('')||'<tr><td colspan="7" class="finance-muted" style="text-align:center;padding:18px">Nenhum fechamento realizado.</td></tr>'}</tbody></table></div></div><div class="finance-section"><h3>Configurações financeiras <button class="btn btn-blue btn-sm" onclick="openFinanceSettings()">Editar</button></h3><p class="finance-muted">Capital de giro: ${fmt(capitalTarget)} · Mercadoria/dia: ${fmt(cfg.goodsDaily||0)} · Queijo/dia: ${fmt(cfg.cheeseDaily||0)} · ${cfg.operatingDaysPerWeek||4} dias/semana</p><p class="finance-muted" style="margin-top:8px">A senha adicional do Financeiro pode ser alterada nas configurações.</p></div></div>
-    <div class="finance-section"><h3>Compras de mercadorias</h3><div class="finance-scroll"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Descrição</th><th>Valor</th><th>Observação</th><th>Ações</th></tr></thead><tbody>${purchases.slice().reverse().map(p=>`<tr><td>${finLabelDate(p.date)}</td><td>${p.supplier||'-'}</td><td>${p.description||'-'}</td><td>${fmt(p.value)}</td><td>${p.notes||'-'}</td><td><button class="btn btn-gray btn-xs" onclick="openFinancialPurchase(${p.id})">Editar</button></td></tr>`).join('')||'<tr><td colspan="6" class="finance-muted" style="text-align:center;padding:18px">Nenhuma compra registrada.</td></tr>'}</tbody></table></div></div>
+    <div class="finance-section"><h3>Compras de mercadorias</h3><div class="finance-scroll"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Descrição</th><th>Valor</th><th>Observação</th><th>Ações</th></tr></thead><tbody>${purchases.slice().reverse().map(p=>`<tr><td>${finLabelDate(p.date)}</td><td>${p.supplier||'-'}</td><td>${p.description||'-'}</td><td>${fmt(p.value)}</td><td>${p.notes||'-'}</td><td><button class="btn btn-gray btn-xs" onclick="openFinancialPurchase(${p.id})">Editar</button></td></tr>`).join('')||'<tr><td colspan="7" class="finance-muted" style="text-align:center;padding:18px">Nenhuma compra registrada.</td></tr>'}</tbody></table></div></div>
   </div>`;
   setTimeout(()=>{const p=document.getElementById('fin-payment-chart')?.getContext('2d');if(p&&window.Chart)new Chart(p,{type:'doughnut',data:{labels:['Dinheiro','Cartão','Pix'],datasets:[{data:[s.byPayment.dinheiro,s.byPayment.cartao,s.byPayment.pix],backgroundColor:['#f0c000','#1f6feb','#27ae60'],borderWidth:0}]},options:{plugins:{legend:{labels:{color:'#e6edf3'}}}}});},50);
 }
@@ -3028,6 +3055,41 @@ initData();
     });
   }
 
+  async function syncManualDeliveryOrders(config) {
+    var orders = readOrders();
+    var changed = false;
+    for (var i = 0; i < orders.length; i++) {
+      var order = orders[i];
+      if (order.type !== "delivery" || order.source === "cardapio-online" || order.createdBy === "cardapio-online") continue;
+      if (!["ready", "delivery", "done"].includes(order.status)) continue;
+      if (!order.externalId) {
+        order.externalId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(-12);
+        changed = true;
+      }
+      var payment = String(order.payment || "").toLowerCase();
+      await api(config, "/admin/manual-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: order.externalId,
+          type: "delivery",
+          deliveryStatus: order.status,
+          customer: { name: order.client || "Cliente", phone: order.clientPhone || "" },
+          address: order.address || "",
+          location: order.location || null,
+          obs: order.obs || "",
+          payment: payment.includes("pix") ? "pix" : payment.includes("cart") ? "cartao" : "dinheiro",
+          items: (order.items || []).map(function (item) {
+            return { productId: item.id, kind: "pizza", name: item.name, size: item.size || "", border: item.border || "", qty: item.qty || 1, obs: item.obs || "", isHalfHalf: Boolean(item.isHalfHalf), flavors: item.flavors || null, unitPriceCents: Math.round((item.unitPrice || 0) * 100), basePriceCents: Math.round((item.basePrice || item.unitPrice || 0) * 100) };
+          }),
+          total: order.total || 0,
+          createdAtIso: new Date().toISOString(),
+        }),
+      });
+    }
+    if (changed) writeOrders(orders);
+  }
+
   async function syncStatuses(config) {
     var data = await api(config, "/orders/recent");
     var remoteOrders = Array.isArray(data.orders) ? data.orders : [];
@@ -3092,6 +3154,7 @@ initData();
     polling = true;
     try {
       await syncAvailability(config);
+      await syncManualDeliveryOrders(config);
       var response = await fetch(config.endpoint + "/orders?status=pending&limit=50", {
         headers: { Authorization: "Bearer " + config.token },
       });
