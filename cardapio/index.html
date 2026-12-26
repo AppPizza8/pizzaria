@@ -65,6 +65,7 @@
   .price-cell{background:#fffaf0; color:var(--brown); border:1.5px solid #d8bd91; border-radius:8px; padding:10px 1px; line-height:1.15; min-height:64px; align-self:center; box-shadow:0 1px 3px rgba(59,29,13,.10)}
   .price-cell span{font-size:19px; font-weight:900; white-space:nowrap}
   .price-cell:active{background:#ffe3c2; transform:scale(.97)}
+  .menu-row.unavailable{opacity:.55} .sold-out{display:inline-block;background:#b91c1c;color:#fff;font-weight:900;border-radius:999px;padding:4px 10px;margin-top:6px} .price-cell:disabled{cursor:not-allowed;text-decoration:line-through}
   .price-cell.column-selected{border-color:var(--green); background:#eafaf0; color:#0d4d2b; box-shadow:0 0 0 2px #bfe8cf inset}
   .price-cell.first-cell{background:var(--green); border-color:var(--green-dark); color:#fff}
   .price-cell.dimmed{opacity:.38}
@@ -281,7 +282,8 @@ const SIZE_LABEL = {P:"Pequena", M:"Média", G:"Grande"};
 const cart = []; // {kind, productId, name, size, border, secondFlavorId, secondName, qty, obs, unitPrice}
 let toastTimer = null;
 let pizzaMode = "inteira"; // "inteira" | "meio"
-let firstHalf = null; // {id, size} enquanto escolhe a segunda metade
+let firstHalf = null;
+let unavailableIds = new Set(); // {id, size} enquanto escolhe a segunda metade
 
 const $ = (sel) => document.querySelector(sel);
 const money = (v) => "R$ " + Number(v).toFixed(2).replace(".", ",");
@@ -310,6 +312,7 @@ function showToast(message) {
 }
 
 function pizzaSpeech(pizza) {
+  if (unavailableIds.has(pizza.id)) return `Pizza de ${pizza.name} está em falta hoje. Escolha outro sabor.`;
   return `Pizza de ${pizza.name}. ${pizza.desc}. ` +
     `Pequena ${pizza.prices.P} reais. Média ${pizza.prices.M} reais. Grande ${pizza.prices.G} reais. ` +
     (pizzaMode === "meio"
@@ -320,8 +323,8 @@ function pizzaSpeech(pizza) {
 function renderPizzas() {
   const groups = [
     { title: "Tradicionais", pizzas: PIZZAS.slice(0, 8) },
-    { title: "Clássicas", pizzas: PIZZAS.slice(8, 12) },
-    { title: "Especiais", pizzas: PIZZAS.slice(12, 18) },
+    { title: "Clássicas", pizzas: PIZZAS.slice(8, 11) },
+    { title: "Especiais", pizzas: PIZZAS.slice(11, 14) },
   ];
   $("#pizza-menu").innerHTML = groups.map((group) => `
     <section class="menu-group" aria-label="Pizzas ${esc(group.title)}">
@@ -333,11 +336,13 @@ function renderPizzas() {
       </div>
       ${group.pizzas.map((pizza) => {
         const isFirst = firstHalf && firstHalf.id === pizza.id;
+        const unavailable = unavailableIds.has(pizza.id);
         return `
-        <article class="menu-row ${isFirst ? "first-selected" : ""}">
+        <article class="menu-row ${isFirst ? "first-selected" : ""} ${unavailable ? "unavailable" : ""}">
           <div class="flavor-info">
             <h3>${esc(pizza.name)}</h3>
             <p class="desc">${esc(pizza.desc)}</p>
+            ${unavailable ? `<span class="sold-out">❌ EM FALTA HOJE</span>` : ""}
             <button class="listen-small" type="button" data-listen-pizza="${pizza.id}" aria-label="Ouvir pizza de ${esc(pizza.name)}">🔊 Ouvir</button>
           </div>
           ${["P","M","G"].map((size) => {
@@ -347,7 +352,7 @@ function renderPizzas() {
             const label = firstHalf
               ? (firstCell ? `Primeira metade: ${pizza.name} tamanho ${SIZE_LABEL[size]}` : `Escolher ${pizza.name} como outra metade no tamanho ${SIZE_LABEL[size]} por ${money(pizza.prices[size])}`)
               : `Pedir pizza ${pizza.name} ${SIZE_LABEL[size]} por ${money(pizza.prices[size])}`;
-            return `<button class="price-cell ${columnSelected ? "column-selected" : ""} ${firstCell ? "first-cell" : ""} ${dimmed ? "dimmed" : ""}" type="button" data-pizza="${pizza.id}" data-size="${size}" aria-label="${esc(label)}"><span>${menuPrice(pizza.prices[size])}</span></button>`;
+            return `<button class="price-cell ${columnSelected ? "column-selected" : ""} ${firstCell ? "first-cell" : ""} ${dimmed ? "dimmed" : ""}" type="button" data-pizza="${pizza.id}" data-size="${size}" ${unavailable ? "disabled" : ""} aria-label="${esc(unavailable ? `${pizza.name} em falta hoje` : label)}"><span>${unavailable ? "EM FALTA" : menuPrice(pizza.prices[size])}</span></button>`;
           }).join("")}
         </article>`;
       }).join("")}
@@ -400,6 +405,7 @@ function setPizzaMode(mode) {
 function handlePizzaSizeClick(pizzaId, size) {
   const pizza = PIZZAS.find((p) => p.id === pizzaId);
   if (!pizza) return;
+  if (unavailableIds.has(pizzaId)) { showToast(`❌ ${pizza.name} está em falta hoje.`); speak(`${pizza.name} está em falta hoje. Escolha outro sabor.`); return; }
   if (pizzaMode === "inteira") { openPizzaOptions(pizzaId, size, null); return; }
 
   if (!firstHalf) {
@@ -425,16 +431,17 @@ function handlePizzaSizeClick(pizzaId, size) {
 function renderMenu() {
   renderPizzas();
   const simpleCard = (item, kind) => `
-    <article class="card">
+    <article class="card" style="${unavailableIds.has(item.id) ? "opacity:.55" : ""}">
       <div class="card-top">
         <div class="thumb ${kind === "bebida" ? "drink" : "snack"}" aria-hidden="true">${item.emoji}</div>
         <div>
           <h3>${esc(item.name)}</h3>
           <p class="desc">${esc(item.desc)}</p>
+          ${unavailableIds.has(item.id) ? `<span class="sold-out">❌ EM FALTA HOJE</span>` : ""}
         </div>
       </div>
       <button class="listen" type="button" data-listen-simple="${kind}:${item.id}" aria-label="Ouvir ${esc(item.name)}">🔊 Ouvir</button>
-      <button class="add-btn" type="button" data-add-simple="${kind}:${item.id}">➕ Adicionar · ${money(item.price)}</button>
+      <button class="add-btn" type="button" data-add-simple="${kind}:${item.id}" ${unavailableIds.has(item.id) ? "disabled" : ""}>${unavailableIds.has(item.id) ? "❌ Em falta hoje" : `➕ Adicionar · ${money(item.price)}`}</button>
     </article>`;
 
   $("#drink-grid").innerHTML = DRINKS.map((item) => simpleCard(item, "bebida")).join("");
@@ -477,6 +484,7 @@ function closeSheet() {
 function openPizzaOptions(pizzaId, size, secondId = null) {
   const pizza = PIZZAS.find((p) => p.id === pizzaId);
   if (!pizza) return;
+  if (unavailableIds.has(pizzaId)) { showToast(`❌ ${pizza.name} está em falta hoje.`); speak(`${pizza.name} está em falta hoje. Escolha outro sabor.`); return; }
   const state = { half: Boolean(secondId), secondId: secondId || null, border: "Sem Borda", qty: 1 };
 
   const unitPrice = () => {
@@ -885,6 +893,16 @@ document.addEventListener("keydown", (event) => { if (event.key === "Escape") cl
 if (!CONFIG.ordersEndpoint) $("#demo-bar").classList.add("on");
 renderMenu();
 updateCartBar();
+fetch(CONFIG.ordersEndpoint.replace(/\/orders$/, "/menu/availability"))
+  .then((r) => r.json())
+  .then((data) => {
+    if (data.ok && Array.isArray(data.unavailableProductIds)) {
+      unavailableIds = new Set(data.unavailableProductIds);
+      if (firstHalf && unavailableIds.has(firstHalf.id)) firstHalf = null;
+      renderMenu();
+    }
+  })
+  .catch(() => {});
 </script>
 </body>
 </html>
