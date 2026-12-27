@@ -3174,8 +3174,8 @@ initData();
 
     polling = true;
     try {
-      await syncAvailability(config);
-      await syncManualDeliveryOrders(config);
+      try { await syncAvailability(config); } catch (e) { console.warn("[pedidos-online] disponibilidade", e); }
+      try { await syncManualDeliveryOrders(config); } catch (e) { console.warn("[pedidos-online] manual", e); }
       var response = await fetch(config.endpoint + "/orders?status=pending&limit=50", {
         headers: { Authorization: "Bearer " + config.token },
       });
@@ -3283,7 +3283,7 @@ initData();
         return;
       }
       var result = await pollNow();
-      if (result.error) window.alert("Não consegui buscar os pedidos online agora.\nConfira a internet e a configuração.");
+      if (result.error) window.alert("Não consegui buscar os pedidos online agora.\nConfira a internet e a configuração.\nDetalhe: " + result.error);
       else if (!result.imported) window.alert("Nenhum pedido online novo no momento. ✅");
     };
     btn.oncontextmenu = async function (event) {
