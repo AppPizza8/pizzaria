@@ -145,6 +145,21 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .modal-lg{width:700px}
 
 /* ===== PDV ===== */
+.pdv-menu-mode{display:flex;gap:8px;margin-bottom:10px}
+.pdv-menu-mode button{flex:1;padding:12px;border-radius:10px;border:2px solid var(--border);background:var(--card2);color:var(--text);font-weight:800;font-size:15px;cursor:pointer}
+.pdv-menu-mode button.active{background:var(--red);border-color:var(--red);color:#fff}
+.pdv-first-half{display:none;background:rgba(46,204,113,.15);border:2px solid var(--green);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-weight:700}
+.pdv-first-half.on{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pdv-menu-head,.pdv-menu-row{display:grid;grid-template-columns:1fr 86px 86px 86px;gap:8px;align-items:center}
+.pdv-menu-head{font-weight:800;color:var(--muted);text-align:center;padding:6px 0}
+.pdv-menu-row{padding:9px 0;border-bottom:1px solid var(--border)}
+.pdv-menu-name{font-weight:800;font-size:16px}
+.pdv-menu-desc{font-size:12px;color:var(--muted)}
+.pdv-size-btn{padding:10px 4px;border-radius:9px;border:2px solid var(--orange);background:rgba(255,140,0,.12);color:var(--text);font-weight:800;cursor:pointer;font-size:14px}
+.pdv-size-btn:hover{background:var(--orange);color:#fff}
+.pdv-size-btn:disabled{opacity:.25;cursor:not-allowed}
+.pdv-menu-section{font-weight:900;font-size:17px;margin:16px 0 4px;color:var(--orange)}
+
 .pdv-layout{display:grid;grid-template-columns:1fr 360px;gap:16px;min-height:calc(100vh - 160px)}
 .pdv-products{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
 .pdv-cart{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;display:flex;flex-direction:column}
@@ -1088,13 +1103,8 @@ function pdv(el){
   el.innerHTML=`
   <div class="pdv-layout">
     <div class="pdv-products">
-      <input class="product-search" placeholder="🔍 Buscar produto..." oninput="filterProducts(this.value)">
-      <div class="cat-tabs">
-        ${cats.map(c=>`<button class="cat-tab ${c==='Todos'?'active':''}" onclick="filterCat('${c}',this)">${c}</button>`).join('')}
-      </div>
-      <div class="product-grid" id="product-grid">
-        ${products.map(p=>productCard(p)).join('')}
-      </div>
+      <input class="product-search" placeholder="🔍 Buscar sabor..." oninput="filterProducts(this.value)">
+      <div id="product-grid">${pdvMenuHtml(products,promotions)}</div>
     </div>
     <div class="pdv-cart">
       <h3 style="margin-bottom:14px;font-size:15px">🛒 Carrinho</h3>
@@ -1228,6 +1238,40 @@ window.removePaymentRow = (i, containerId, remainId, listStr, toCover) => {
   }
 };
 
+
+let pdvPizzaMode='inteira';
+let pdvFirstHalf=null;
+function pdvMenuHtml(products,promotions){
+  const pizzas=products.filter(p=>isPizzaProduct(p));
+  const others=products.filter(p=>!isPizzaProduct(p));
+  const sizeBtn=(p,sz)=>{const s=(p.sizes||[]).find(x=>String(x.name).toUpperCase().startsWith(sz));return s?`<button class="pdv-size-btn" onclick="pdvPickSize(${p.id},'${sz}')">${fmt(s.price)}</button>`:'<span></span>';};
+  let h=`<div class="pdv-menu-mode"><button id="pdv-mode-whole" class="${pdvPizzaMode==='inteira'?'active':''}" onclick="pdvSetMode('inteira')">🍕 Pizza inteira</button><button id="pdv-mode-half" class="${pdvPizzaMode==='meio'?'active':''}" onclick="pdvSetMode('meio')">🍕🍕 Meio a meio</button></div>
+  <div class="pdv-first-half" id="pdv-first-half"></div>
+  <div class="pdv-menu-head"><span style="text-align:left">Sabor</span><span>P</span><span>M</span><span>G</span></div>`;
+  h+=pizzas.map(p=>`<div class="pdv-menu-row" data-name="${(p.name+' '+(p.description||'')).toLowerCase()}"><div><div class="pdv-menu-name">${p.name}</div>${p.description?`<div class="pdv-menu-desc">${p.description}</div>`:''}</div>${sizeBtn(p,'P')}${sizeBtn(p,'M')}${sizeBtn(p,'G')}</div>`).join('');
+  if(others.length){h+='<div class="pdv-menu-section">🥤 Bebidas e outros</div>'+others.map(p=>`<div class="pdv-menu-row" data-name="${(p.name+' '+(p.description||'')).toLowerCase()}"><div><div class="pdv-menu-name">${p.name}</div>${p.description?`<div class="pdv-menu-desc">${p.description}</div>`:''}</div><span></span><span></span><button class="pdv-size-btn" onclick="pdvPickOther(${p.id})">${fmt((p.sizes||[])[0]?.price||0)}</button></div>`).join('');}
+  if(promotions.length){h+='<div class="pdv-menu-section">⚡ Promoções</div>'+promotions.map(p=>`<div class="pdv-menu-row" data-name="${p.name.toLowerCase()}"><div><div class="pdv-menu-name">${p.name}</div>${p.items?`<div class="pdv-menu-desc">${p.items}</div>`:''}</div><span></span><span></span><button class="pdv-size-btn" onclick="openPromotionOptions(${p.id})">${fmt(p.price)}</button></div>`).join('');}
+  return h;
+}
+function pdvSetMode(mode){pdvPizzaMode=mode;pdvFirstHalf=null;document.getElementById('pdv-mode-whole')?.classList.toggle('active',mode==='inteira');document.getElementById('pdv-mode-half')?.classList.toggle('active',mode==='meio');pdvRenderFirstHalf();}
+function pdvRenderFirstHalf(){const el=document.getElementById('pdv-first-half');if(!el)return;if(pdvPizzaMode==='meio'&&pdvFirstHalf){el.className='pdv-first-half on';el.innerHTML=`<span>✅ Primeira metade: <b>${pdvFirstHalf.name}</b> tamanho <b>${pdvFirstHalf.size}</b>. Agora clique no outro sabor, no tamanho <b>${pdvFirstHalf.size}</b>.</span><button class="btn btn-xs btn-gray" onclick="pdvFirstHalf=null;pdvRenderFirstHalf()">✖ Trocar</button>`;}else{el.className='pdv-first-half';el.innerHTML='';}}
+function pdvSizeOf(p,sz){return (p.sizes||[]).find(x=>String(x.name).toUpperCase().startsWith(sz));}
+function pdvPickSize(id,sz){
+  const p=S.get('pp_products',[]).find(x=>x.id===id);if(!p)return;
+  const size=pdvSizeOf(p,sz);if(!size)return;
+  if(pdvPizzaMode==='meio'&&!pdvFirstHalf){pdvFirstHalf={id:p.id,name:p.name,size:sz,price:size.price};pdvRenderFirstHalf();return;}
+  if(pdvPizzaMode==='meio'&&pdvFirstHalf){
+    if(pdvFirstHalf.size!==sz){alert('Escolha o outro sabor no tamanho '+pdvFirstHalf.size+'.');return;}
+    if(pdvFirstHalf.id===p.id){alert('Escolha um sabor diferente para a outra metade.');return;}
+    const basePrice=Math.max(pdvFirstHalf.price,size.price);
+    cart.push({id:pdvFirstHalf.id,name:pdvFirstHalf.name,category:p.category,size:sz,border:'Sem Borda',qty:1,unitPrice:basePrice,basePrice,price:basePrice,obs:'',isHalfHalf:true,flavors:[{id:pdvFirstHalf.id,name:pdvFirstHalf.name},{id:p.id,name:p.name}]});
+    pdvFirstHalf=null;pdvRenderFirstHalf();renderCart();return;
+  }
+  cart.push({id:p.id,name:p.name,category:p.category,size:sz,border:'Sem Borda',qty:1,unitPrice:size.price,basePrice:size.price,price:size.price,obs:'',isHalfHalf:false,flavors:null});
+  renderCart();
+}
+function pdvPickOther(id){const p=S.get('pp_products',[]).find(x=>x.id===id);if(!p)return;const size=(p.sizes||[])[0]||{name:'',price:0};cart.push({id:p.id,name:p.name,category:p.category,size:size.name,border:'',qty:1,unitPrice:size.price,basePrice:size.price,price:size.price,obs:'',isHalfHalf:false,flavors:null});renderCart();}
+
 function productCard(p){
   const minPrice=p.sizes&&p.sizes.length?Math.min(...p.sizes.map(s=>s.price)):0;
   const icons={Pizza:'🍕',Salgado:'🥐',Bebida:'🥤',Sobremesa:'🍰'};
@@ -1263,9 +1307,7 @@ function filterCat(cat,btn){
 
 function filterProducts(q){
   const query=q.toLowerCase();
-  const products=S.get('pp_products',[]).filter(p=>p.active&&(`${p.name} ${p.description||''}`).toLowerCase().includes(query));
-  const promotions=S.get('pp_promotions',[]).filter(p=>p.active&&(`${p.name} ${p.description||''} ${p.items||''}`).toLowerCase().includes(query));
-  document.getElementById('product-grid').innerHTML=[...products.map(p=>productCard(p)),...promotions.map(p=>promotionCard(p))].join('')||'<p style="color:var(--muted);padding:20px">Nenhum item encontrado.</p>';
+  document.querySelectorAll('.pdv-menu-row').forEach(r=>{r.style.display=(r.dataset.name||'').includes(query)?'':'none';});
 }
 
 function openProductOptions(id){
