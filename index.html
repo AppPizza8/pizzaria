@@ -807,6 +807,15 @@ function itemDisplayName(item){
   }
   return item?.name||'Item';
 }
+function itemDisplayStacked(item){
+  const size=item?.size&&item.size!=='Promoção'?` <span style="background:var(--card2);padding:1px 8px;border-radius:10px;font-weight:800">${item.size}</span>`:'';
+  if(item?.isHalfHalf){
+    const first=item.flavors?.[0]?.name||item.name||'Sabor 1';
+    const second=item.flavors?.[1]?.name||item.halfFlavorName||'Sabor 2';
+    return `${item.qty||1}x${size}<br>½ ${first}<br>½ ${second}`;
+  }
+  return `${item?.qty||1}x${size} ${item?.name||'Item'}`;
+}
 function rankingMarkup(items,maxCount,emptyText){
   if(!items.length)return `<p style="color:var(--muted);font-size:13px">${emptyText}</p>`;
   return items.map(([name,count],i)=>`
@@ -1574,7 +1583,7 @@ function renderOrdersRows(list){
     <td>${o.client}</td>
     <td>${typeLabelFull(o)}</td>
     <td>${o.tableId?`<span class="badge badge-dine">Mesa ${o.tableId}</span>`:'-'}</td>
-    <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.items?.map(i=>`${i.qty}x ${itemDisplayName(i)}`).join(', ')||'-'}</td>
+    <td style="min-width:200px;font-size:15px;line-height:1.5">${o.items?.map(i=>`<div style="margin:2px 0">${itemDisplayStacked(i)}</div>`).join('')||'-'}</td>
     <td><strong>${fmt(o.total)}</strong></td>
     <td>${payDisp} ${!Array.isArray(o.payment)?(o.payment||'-'):''}</td>
     <td>${statusBadge(o.status)}</td>
@@ -1731,7 +1740,7 @@ function delivery(el){
           ${o.location?.mapsUrl?`<div style="margin-top:6px"><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${o.location.mapsUrl}">📍 Abrir localização</a></div>`:''}
           ${o.clientPhone?`<div class="dc-items">📞 ${o.clientPhone}</div>`:''}
           ${o.obs?`<div class="dc-items">📝 ${o.obs}</div>`:''}
-          <div class="dc-items">${o.items?.map(i=>`${i.qty}x ${itemDisplayName(i)}`).join(', ')}</div>
+          <div class="dc-items">${o.items?.map(i=>`<div>${itemDisplayStacked(i)}</div>`).join('')}</div>
         </div>
         <div style="text-align:right">
           ${statusBadge(o.status)}<br><br>
