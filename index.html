@@ -1247,7 +1247,7 @@ function pdvMenuHtml(products,promotions){
   const pizzas=products.filter(p=>isPizzaProduct(p));
   const others=products.filter(p=>!isPizzaProduct(p));
   const sizeBtn=(p,sz)=>{const s=(p.sizes||[]).find(x=>String(x.name).toUpperCase().startsWith(sz));return s?`<button class="pdv-size-btn" onclick="pdvPickSize(${p.id},'${sz}')">${fmt(s.price)}</button>`:'<span></span>';};
-  let h=`<div class="pdv-menu-mode"><button id="pdv-mode-whole" class="${pdvPizzaMode==='inteira'?'active':''}" onclick="pdvSetMode('inteira')">🍕 Pizza inteira</button><button id="pdv-mode-half" class="${pdvPizzaMode==='meio'?'active':''}" onclick="pdvSetMode('meio')">🍕🍕 Meio a meio</button></div>
+  let h=`<div class="pdv-menu-mode"><button id="pdv-mode-whole" class="${pdvPizzaMode==='inteira'?'active':''}" onclick="pdvSetMode('inteira')">🍕 Pizza inteira</button><button id="pdv-mode-half" class="${pdvPizzaMode==='meio'?'active':''}" onclick="pdvSetMode('meio')">🍕🍕 Pizza meio a meio</button></div>
   <div class="pdv-first-half" id="pdv-first-half"></div>
   <div class="pdv-menu-head"><span style="text-align:left">Sabor</span><span>P</span><span>M</span><span>G</span></div>`;
   h+=pizzas.map(p=>`<div class="pdv-menu-row" data-name="${(p.name+' '+(p.description||'')).toLowerCase()}"><div><div class="pdv-menu-name">${p.name}</div>${p.description?`<div class="pdv-menu-desc">${p.description}</div>`:''}</div>${sizeBtn(p,'P')}${sizeBtn(p,'M')}${sizeBtn(p,'G')}</div>`).join('');
@@ -1329,7 +1329,7 @@ function openProductOptions(id){
       <label>Sabores da pizza</label>
       <div style="display:flex;gap:6px;margin-bottom:8px">
         <button id="po-whole-btn" class="pay-btn active" onclick="setPizzaOptionMode('whole','po')" style="flex:1">🍕 Um sabor</button>
-        <button id="po-half-btn" class="pay-btn" onclick="setPizzaOptionMode('half','po')" style="flex:1">½ Meio a meio</button>
+        <button id="po-half-btn" class="pay-btn" onclick="setPizzaOptionMode('half','po')" style="flex:1">½ Pizza meio a meio</button>
       </div>
       <div id="po-half-options" style="display:none;background:rgba(255,255,255,0.04);padding:8px;border:1px solid var(--border);border-radius:6px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -2527,7 +2527,7 @@ function openAddProductOptions(id){
       <label>Sabores da pizza</label>
       <div style="display:flex;gap:6px;margin-bottom:8px">
         <button id="ap-whole-btn" class="pay-btn active" onclick="setPizzaOptionMode('whole','ap')" style="flex:1">🍕 Um sabor</button>
-        <button id="ap-half-btn" class="pay-btn" onclick="setPizzaOptionMode('half','ap')" style="flex:1">½ Meio a meio</button>
+        <button id="ap-half-btn" class="pay-btn" onclick="setPizzaOptionMode('half','ap')" style="flex:1">½ Pizza meio a meio</button>
       </div>
       <div id="ap-half-options" style="display:none;background:rgba(255,255,255,0.04);padding:8px;border:1px solid var(--border);border-radius:6px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">

@@ -166,7 +166,7 @@
     <h1><span>Pizzaria</span><span>Patrício</span></h1>
   </div>
   <div class="slogan">SABOR QUE FAZ MOMENTOS!</div>
-  <p>🕕 Quinta a domingo, das 18h às 22h<br>Primeiro escolha: pizza inteira ou meio a meio.<br>Depois toque no tamanho certinho. Entrega sem taxa! 🛵</p>
+  <p>🕕 Quinta a domingo, das 18h às 22h<br>Primeiro escolha: pizza inteira ou pizza meio a meio.<br>Depois toque no tamanho certinho. Entrega sem taxa! 🛵</p>
   <button class="listen-intro" id="listen-intro" type="button">🔊 Ouvir como pedir</button>
 </header>
 
@@ -181,9 +181,9 @@
     <h2 class="section">🍕 Pizzas</h2>
     <div class="pizza-mode-wrap">
       <p class="pizza-mode-title">1️⃣ Primeiro, escolha como é a pizza:</p>
-      <div class="pizza-mode" role="group" aria-label="Pizza inteira ou meio a meio">
+      <div class="pizza-mode" role="group" aria-label="Pizza inteira ou pizza meio a meio">
         <button class="mode-btn sel" id="mode-whole" type="button" aria-pressed="true">🍕 Pizza inteira<small>um sabor só</small></button>
-        <button class="mode-btn" id="mode-half" type="button" aria-pressed="false">🍕🍕 Meio a meio<small>metade / metade</small></button>
+        <button class="mode-btn" id="mode-half" type="button" aria-pressed="false">🍕🍕 Pizza meio a meio<small>metade / metade</small></button>
       </div>
       <div class="first-half" id="first-half" role="status"></div>
     </div>
@@ -387,7 +387,7 @@ function updateModeUI() {
 function setPizzaMode(mode) {
   if (pizzaMode === mode && !firstHalf) {
     speak(mode === "meio"
-      ? "Meio a meio: toque no tamanho certinho da primeira metade."
+      ? "Pizza meio a meio: toque no tamanho certinho da primeira metade."
       : "Pizza inteira, um sabor só: toque no tamanho certinho do sabor.");
     return;
   }
@@ -395,8 +395,8 @@ function setPizzaMode(mode) {
   firstHalf = null;
   renderPizzas();
   if (mode === "meio") {
-    showToast("🍕🍕 Meio a meio: escolha a primeira metade.");
-    speak("Meio a meio, metade metade. Toque no tamanho certinho da primeira metade.");
+    showToast("🍕🍕 Pizza meio a meio: escolha a primeira metade.");
+    speak("Pizza meio a meio, metade metade. Toque no tamanho certinho da primeira metade.");
   } else {
     showToast("🍕 Pizza inteira: um sabor só.");
     speak("Pizza inteira, um sabor só. Toque no tamanho certinho do sabor.");
@@ -501,7 +501,7 @@ function openPizzaOptions(pizzaId, size, secondId = null) {
 
   function render() {
     openSheet(`
-      <h3>${state.half ? "🍕🍕 Meio a meio" : `${pizza.emoji} ${esc(pizza.name)}`} ${size}</h3>
+      <h3>${state.half ? "🍕🍕 Pizza meio a meio" : `${pizza.emoji} ${esc(pizza.name)}`} ${size}</h3>
       <p class="sub">${state.half ? `Metade <b>${esc(pizza.name)}</b> + metade <b>${esc(PIZZAS.find((p) => p.id === state.secondId).name)}</b> · cobra o sabor mais caro.` : esc(pizza.desc)}</p>
       <button class="listen" type="button" id="opt-listen">🔊 Ouvir esta pizza</button>
 
@@ -890,9 +890,9 @@ document.addEventListener("click", (event) => {
 });
 
 $("#listen-intro").onclick = () => speak(
-  "Bem-vindo à Pizzaria Patrício. Funcionamos de quinta a domingo, das seis da tarde às dez da noite. Primeiro, no topo do cardápio, escolha: pizza inteira, um sabor só, ou meio a meio, metade metade. " +
+  "Bem-vindo à Pizzaria Patrício. Funcionamos de quinta a domingo, das seis da tarde às dez da noite. Primeiro, no topo do cardápio, escolha: pizza inteira, um sabor só, ou pizza meio a meio, metade metade. " +
   "Depois toque no tamanho certinho do sabor: P pequena, M média ou G grande. " +
-  "Se for meio a meio, toque primeiro numa metade e depois no outro sabor, no mesmo tamanho. " +
+  "Se for pizza meio a meio, toque primeiro numa metade e depois no outro sabor, no mesmo tamanho. " +
   "Toque em ouvir em cada sabor para escutar os ingredientes e os preços. " +
   "No fim, toque no botão verde ver pedido, escolha entrega ou retirada e como vai pagar. A entrega é sem taxa."
 );
