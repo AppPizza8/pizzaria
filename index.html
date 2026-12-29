@@ -382,7 +382,7 @@ const S = {
 // FIREBASE SYNC — opcional. Ativa para multi-dispositivo
 // ============================================================
 let firebaseDb=null,useFirebase=false,lastSyncAt=0;
-const SYNC_KEYS=['pp_users','pp_clients','pp_products','pp_borders','pp_orders','pp_tables','pp_movements','pp_v2','pp_finance_settings','pp_finance_movements','pp_finance_accounts','pp_finance_purchases','pp_finance_reserves','pp_finance_closings','pp_finance_cash','pp_promotions','pp_orders_day_start'];
+const SYNC_KEYS=['pp_users','pp_clients','pp_products','pp_borders','pp_orders','pp_tables','pp_movements','pp_v2','pp_finance_settings','pp_finance_movements','pp_finance_accounts','pp_finance_purchases','pp_finance_reserves','pp_finance_closings','pp_finance_cash','pp_promotions','pp_orders_day_start','pp_extras'];
 
 function setupFirebase(config){
   try{
@@ -523,6 +523,7 @@ function initData(){
   if(!S.get('pp_finance_closings',null)) S.set('pp_finance_closings',[]);
   if(!S.get('pp_finance_cash',null)) S.set('pp_finance_cash',{openingCash:0,openingPix:0,movements:[]});
   if(!S.get('pp_promotions',null)) S.set('pp_promotions',[]);
+  if(!S.get('pp_extras',null)) S.set('pp_extras',[]);
   const defaultBorders=[
     {id:1,name:'Sem Borda',price:0},
     {id:2,name:'Catupiry',price:6.00},
@@ -1316,6 +1317,7 @@ function openProductOptions(id){
   if(!p)return;
   const isPizza=isPizzaProduct(p);
   const borders=isPizza?S.get('pp_borders',[]):[];
+  const extras=isPizza?S.get('pp_extras',[]).filter(e=>e.active):[];
   const flavorProducts=S.get('pp_products',[]).filter(x=>x.active&&isPizzaProduct(x));
   const defaultHalfId=flavorProducts.find(f=>f.id!==id)?.id||id;
   activeProductOptionId=id;
@@ -1353,6 +1355,7 @@ function openProductOptions(id){
         ${borders.map(b=>`<option value="${b.price}" data-name="${b.name}">${b.name}${b.price>0?' + '+fmt(b.price):''}</option>`).join('')}
       </select>
     </div>`:''}
+    ${isPizza&&extras.length?`<div class="form-row"><label>Adicionais</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${extras.map(e=>`<label style="display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:10px"><input type="checkbox" class="po-extra" value="${e.id}" data-name="${e.name}" data-price="${e.price}" onchange="updatePizzaOptionPreview('po')"> ${e.name} +${fmt(e.price)}</label>`).join('')}</div></div>`:''}
     ${isPizza?`<div id="po-price-note" style="font-size:12px;color:var(--muted);margin:-4px 0 12px">Preço da pizza: ${fmt((p.sizes?.[0]?.price||0)+(borders?.[0]?.price||0))}</div>`:''}
     <div class="form-row">
       <label>Quantidade</label>
@@ -1388,6 +1391,7 @@ function updatePizzaOptionPreview(prefix){
   if(!sizeEl)return;
   const borderEl=document.getElementById(`${prefix}-border`);
   const borderPrice=borderEl?parseFloat(borderEl.value)||0:0;
+  const extrasPrice=[...document.querySelectorAll(`.${prefix}-extra:checked`)].reduce((sum,e)=>sum+(parseFloat(e.dataset.price)||0),0);
   const selectedSizeName=sizeEl.options[sizeEl.selectedIndex]?.dataset.name||'';
   let basePrice=parseFloat(sizeEl.value)||0;
   let note='';
@@ -1400,13 +1404,13 @@ function updatePizzaOptionPreview(prefix){
     const price1=getProductSize(flavor1,selectedSizeName).price;
     const price2=getProductSize(flavor2,selectedSizeName).price;
     basePrice=Math.max(price1,price2);
-    note=`Meio a meio: ${flavor1?.name||'Sabor 1'} + ${flavor2?.name||'Sabor 2'} · cobrado pelo maior: ${fmt(basePrice+borderPrice)}`;
+    note=`Meio a meio: ${flavor1?.name||'Sabor 1'} + ${flavor2?.name||'Sabor 2'} · cobrado pelo maior: ${fmt(basePrice+borderPrice+extrasPrice)}`;
   } else {
-    note=`Preço da pizza: ${fmt(basePrice+borderPrice)}`;
+    note=`Preço da pizza: ${fmt(basePrice+borderPrice+extrasPrice)}`;
   }
   const noteEl=document.getElementById(`${prefix}-price-note`);
   if(noteEl) noteEl.textContent=note;
-  return {basePrice,borderPrice,sizeName:selectedSizeName};
+  return {basePrice,borderPrice,extrasPrice,sizeName:selectedSizeName};
 }
 function addToCart(id){
   const p=S.get('pp_products',[]).find(x=>x.id===id);
@@ -1431,8 +1435,10 @@ function addToCart(id){
     basePrice=Math.max(getProductSize(flavor1,sizeName).price,getProductSize(flavor2,sizeName).price);
     flavors=[{id:flavor1.id,name:flavor1.name},{id:flavor2.id,name:flavor2.name}];
   }
-  const unitPrice=basePrice+borderPrice;
-  cart.push({id:p.id,name:p.name,category:p.category,size:sizeName,border:borderName,qty,unitPrice,basePrice,price:unitPrice*qty,obs,isHalfHalf:!!flavors,flavors});
+  const selectedExtras=[...document.querySelectorAll('.po-extra:checked')].map(e=>({id:parseInt(e.value),name:e.dataset.name,price:parseFloat(e.dataset.price)||0}));
+  const extrasPrice=selectedExtras.reduce((sum,e)=>sum+e.price,0);
+  const unitPrice=basePrice+borderPrice+extrasPrice;
+  cart.push({id:p.id,name:p.name,category:p.category,size:sizeName,border:borderName,extras:selectedExtras,qty,unitPrice,basePrice,price:unitPrice*qty,obs,isHalfHalf:!!flavors,flavors});
   closeLastModal();
   renderCart();
 }
@@ -1457,7 +1463,7 @@ function renderCart(){
     <div class="cart-item">
       <div class="cart-item-info">
         <div class="cart-item-name">${c.qty}x ${itemDisplayName(c)}</div>
-        <div class="cart-item-sub">${c.size}${c.border&&c.border!=='Sem Borda'?' · Borda '+c.border:''}${c.obs?' · '+c.obs:''}</div>
+        <div class="cart-item-sub">${c.size}${c.border&&c.border!=='Sem Borda'?' · Borda '+c.border:''}${c.extras?.length?' · Adicionais: '+c.extras.map(e=>e.name).join(', '):''}${c.obs?' · '+c.obs:''}</div>
       </div>
       <div class="cart-item-price">${fmt(c.price)}</div>
       <button class="cart-item-remove" onclick="removeCart(${i})">✕</button>
@@ -1747,7 +1753,7 @@ function kitchenStartOrder(id){
   S.set('pp_orders',orders);buildSidebar();navigate('kitchen');
 }
 function kitchenItemMarkup(o){
-  return (o.items||[]).map((item,itemIndex)=>{const qty=Math.max(1,Number(item.qty)||1),name=itemDisplayName(item),size=item.size&&item.size!=='Promoção'?item.size:'';const sizeClass=String(size||'').toLowerCase();return Array.from({length:qty},(_,unit)=>{const done=o.status==='ready'||o.status==='delivery'||kitchenUnitDone(item,unit);return `<label class="kitchen-v2-pizza ${done?'done':''}"><input type="checkbox" ${done?'checked':''} ${o.status==='making'?'':'disabled'} onchange="kitchenToggleUnit(${o.id},${itemIndex},${unit},this.checked)"><span class="kv2-size ${sizeClass}">${size||'•'}</span><span class="kv2-name">${name}${item.border&&item.border!=='Sem Borda'?` <small>· ${item.border}</small>`:''}</span><span class="kv2-item-state">${done?'PRONTA':'PENDENTE'}</span></label>`}).join('')}).join('');
+  return (o.items||[]).map((item,itemIndex)=>{const qty=Math.max(1,Number(item.qty)||1),name=itemDisplayName(item),size=item.size&&item.size!=='Promoção'?item.size:'';const sizeClass=String(size||'').toLowerCase();return Array.from({length:qty},(_,unit)=>{const done=o.status==='ready'||o.status==='delivery'||kitchenUnitDone(item,unit);return `<label class="kitchen-v2-pizza ${done?'done':''}"><input type="checkbox" ${done?'checked':''} ${o.status==='making'?'':'disabled'} onchange="kitchenToggleUnit(${o.id},${itemIndex},${unit},this.checked)"><span class="kv2-size ${sizeClass}">${size||'•'}</span><span class="kv2-name">${name}${item.border&&item.border!=='Sem Borda'?` <small>· ${item.border}</small>`:''}${item.extras?.length?` <small>· + ${item.extras.map(e=>e.name).join(', ')}</small>`:''}</span><span class="kv2-item-state">${done?'PRONTA':'PENDENTE'}</span></label>`}).join('')}).join('');
 }
 function isTodayOrder(o){const t=getOrderTimestamp(o);if(!t)return false;const d=new Date(t),n=new Date();return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()&&d.getDate()===n.getDate();}
 function kitchen(el){
@@ -1865,17 +1871,28 @@ function clickMesa(id){
 // ============================================================
 let productsView='catalog';
 function products(el){
-  const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]);
-  const body=productsView==='promotions'?`
+  const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]), extras=S.get('pp_extras',[]);
+  const body=productsView==='extras'?`
+    <div class="table-box"><table><thead><tr><th>#</th><th>Adicional</th><th>Preço</th><th>Status</th><th>Ações</th></tr></thead><tbody>
+      ${extras.map(e=>`<tr><td>${e.id}</td><td><strong>${e.name}</strong></td><td><strong style="color:#f0c000">${fmt(e.price)}</strong></td><td><span class="badge ${e.active?'badge-active':'badge-inactive'}">${e.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openExtraForm(${e.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleExtra(${e.id})">${e.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteExtra(${e.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Nenhum adicional cadastrado ainda. Toque em + Novo Adicional quando definir nome e preço.</td></tr>'}
+    </tbody></table></div>`:productsView==='promotions'?`
     <div class="table-box"><table><thead><tr><th>#</th><th>Promoção</th><th>Itens incluídos</th><th>Preço</th><th>Status</th><th>Ações</th></tr></thead><tbody>
       ${promotions.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.items||'-'}</td><td><strong style="color:#f0c000">${fmt(p.price)}</strong></td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Ativa':'Inativa'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openPromotionForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="togglePromotion(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deletePromotion(${p.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">Nenhuma promoção cadastrada.</td></tr>'}
     </tbody></table></div>`:`
     <div class="table-box"><table><thead><tr><th>#</th><th>Nome</th><th>Categoria</th><th>Tamanhos e Preços</th><th>Status</th><th>Ações</th></tr></thead><tbody>
       ${items.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.category}</td><td style="font-size:12px">${p.sizes?.map(s=>`<span style="background:var(--card2);padding:2px 8px;border-radius:10px;margin:2px;display:inline-block">${s.name}: ${fmt(s.price)}</span>`).join('')||'-'}</td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openProductForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleProduct(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteProduct(${p.id})">🗑</button></td></tr>`).join('')}
     </tbody></table></div>`;
-  el.innerHTML=`<div class="page-header" style="margin-bottom:16px"><h2>${productsView==='promotions'?'⚡ Promoções':'🍕 Produtos'}</h2><button class="btn btn-red" onclick="${productsView==='promotions'?'openPromotionForm()':'openProductForm()'}">+ ${productsView==='promotions'?'Nova Promoção':'Novo Produto'}</button></div><div class="cat-tabs" style="margin-bottom:16px"><button class="cat-tab ${productsView==='catalog'?'active':''}" onclick="switchProductsView('catalog')">🍕 Catálogo</button><button class="cat-tab ${productsView==='promotions'?'active':''}" onclick="switchProductsView('promotions')">⚡ Promoções</button></div><div id="prod-alert" class="alert"></div>${body}`;
+  el.innerHTML=`<div class="page-header" style="margin-bottom:16px"><h2>${productsView==='promotions'?'⚡ Promoções':productsView==='extras'?'➕ Adicionais':'🍕 Produtos'}</h2><button class="btn btn-red" onclick="${productsView==='promotions'?'openPromotionForm()':productsView==='extras'?'openExtraForm()':'openProductForm()'}">+ ${productsView==='promotions'?'Nova Promoção':productsView==='extras'?'Novo Adicional':'Novo Produto'}</button></div><div class="cat-tabs" style="margin-bottom:16px"><button class="cat-tab ${productsView==='catalog'?'active':''}" onclick="switchProductsView('catalog')">🍕 Catálogo</button><button class="cat-tab ${productsView==='promotions'?'active':''}" onclick="switchProductsView('promotions')">⚡ Promoções</button><button class="cat-tab ${productsView==='extras'?'active':''}" onclick="switchProductsView('extras')">➕ Adicionais</button></div><div id="prod-alert" class="alert"></div>${body}`;
 }
 function switchProductsView(view){productsView=view;navigate('products')}
+
+function openExtraForm(id){
+  const items=S.get('pp_extras',[]),e=id?items.find(x=>x.id===id):null;
+  openModal(`<div class="modal"><h3>${e?'✏️ Editar Adicional':'➕ Novo Adicional'}</h3><div class="form-row"><label>Nome do adicional</label><input id="ex-name" value="${e?.name||''}" placeholder="Ex.: Bacon extra"></div><div class="form-row"><label>Preço (R$)</label><input id="ex-price" type="number" step="0.01" min="0" value="${e?.price??''}" placeholder="Ex.: 8,00"></div><div class="form-row"><label style="display:flex;align-items:center;gap:8px"><input id="ex-active" type="checkbox" ${e?.active!==false?'checked':''}> Disponível no PDV e no cardápio do cliente</label></div><div class="modal-footer"><button class="btn btn-gray" onclick="closeModal()">Cancelar</button><button class="btn btn-red" onclick="saveExtra(${id||'null'})">Salvar</button></div></div>`);
+}
+function saveExtra(id){const name=document.getElementById('ex-name').value.trim(),price=parseFloat(document.getElementById('ex-price').value),items=S.get('pp_extras',[]);if(!name||isNaN(price)||price<0){alert('Informe nome e preço válidos');return}const data={id:id||nextId(items),name,price,active:document.getElementById('ex-active').checked};const i=items.findIndex(x=>x.id===id);if(i>=0)items[i]=data;else items.push(data);S.set('pp_extras',items);closeModal();productsView='extras';navigate('products')}
+function toggleExtra(id){const items=S.get('pp_extras',[]),e=items.find(x=>x.id===id);if(e){e.active=!e.active;S.set('pp_extras',items);navigate('products')}}
+function deleteExtra(id){if(!confirm('Excluir este adicional?'))return;S.set('pp_extras',S.get('pp_extras',[]).filter(e=>e.id!==id));navigate('products')}
 
 function openPromotionForm(id){
   const items=S.get('pp_promotions',[]),p=id?items.find(x=>x.id===id):null;
@@ -2498,6 +2515,7 @@ function openAddProductOptions(id){
   if(!p)return;
   const isPizza=isPizzaProduct(p);
   const borders=isPizza?S.get('pp_borders',[]):[];
+  const extras=isPizza?S.get('pp_extras',[]).filter(e=>e.active):[];
   const flavorProducts=S.get('pp_products',[]).filter(x=>x.active&&isPizzaProduct(x));
   const defaultHalfId=flavorProducts.find(f=>f.id!==id)?.id||id;
   activeAddProductOptionId=id;
@@ -2535,6 +2553,7 @@ function openAddProductOptions(id){
         ${borders.map(b=>`<option value="${b.price}" data-name="${b.name}">${b.name}${b.price>0?' + '+fmt(b.price):''}</option>`).join('')}
       </select>
     </div>`:''}
+    ${isPizza&&extras.length?`<div class="form-row"><label>Adicionais</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${extras.map(e=>`<label style="display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:10px"><input type="checkbox" class="ap-extra" value="${e.id}" data-name="${e.name}" data-price="${e.price}" onchange="updatePizzaOptionPreview('ap')"> ${e.name} +${fmt(e.price)}</label>`).join('')}</div></div>`:''}
     ${isPizza?`<div id="ap-price-note" style="font-size:12px;color:var(--muted);margin:-4px 0 12px">Preço da pizza: ${fmt((p.sizes?.[0]?.price||0)+(borders?.[0]?.price||0))}</div>`:''}
     <div class="form-row">
       <label>Quantidade</label>
@@ -2586,8 +2605,9 @@ function addItemToCart(id){
     basePrice=Math.max(getProductSize(flavor1,sizeName).price,getProductSize(flavor2,sizeName).price);
     flavors=[{id:flavor1.id,name:flavor1.name},{id:flavor2.id,name:flavor2.name}];
   }
-  const unitPrice=basePrice+borderPrice;
-  addItemsCart.push({id:p.id,name:p.name,category:p.category,size:sizeName,border:borderName,qty,unitPrice,basePrice,price:unitPrice*qty,obs,isHalfHalf:!!flavors,flavors});
+  const selectedExtras=[...document.querySelectorAll('.ap-extra:checked')].map(e=>({id:parseInt(e.value),name:e.dataset.name,price:parseFloat(e.dataset.price)||0}));
+  const unitPrice=basePrice+borderPrice+selectedExtras.reduce((sum,e)=>sum+e.price,0);
+  addItemsCart.push({id:p.id,name:p.name,category:p.category,size:sizeName,border:borderName,extras:selectedExtras,qty,unitPrice,basePrice,price:unitPrice*qty,obs,isHalfHalf:!!flavors,flavors});
   closeLastModal();
   renderAddCart();
 }
@@ -2601,7 +2621,7 @@ function renderAddCart(){
     <div class="cart-item" style="padding:8px 0;border-bottom:1px solid var(--border)">
       <div style="flex:1;min-width:0">
         <div style="font-size:12px;font-weight:600">${c.qty}x ${itemDisplayName(c)}</div>
-        <div style="font-size:10px;color:var(--muted)">${c.size}${c.border&&c.border!=='Sem Borda'?' · Borda '+c.border:''}${c.obs?' · '+c.obs:''}</div>
+        <div style="font-size:10px;color:var(--muted)">${c.size}${c.border&&c.border!=='Sem Borda'?' · Borda '+c.border:''}${c.extras?.length?' · Adicionais: '+c.extras.map(e=>e.name).join(', '):''}${c.obs?' · '+c.obs:''}</div>
       </div>
       <div style="font-size:12px;font-weight:700;color:var(--red)">${fmt(c.price)}</div>
       <button style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:2px 6px" onclick="removeAddItem(${i})">✕</button>
@@ -3006,6 +3026,7 @@ initData();
       category: item.category || (item.kind === "pizza" ? "Pizza" : item.kind),
       size: item.size || "",
       border: item.border || "",
+      extras: (item.extras || []).map(function (e) { return { id: e.id, name: e.name, price: (e.priceCents || 0) / 100 }; }),
       qty: item.qty,
       unitPrice: unitPrice,
       basePrice: basePrice,
@@ -3146,7 +3167,7 @@ initData();
     await apiCall(config, "/admin/availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ unavailableProductIds: unavailable }),
+      body: JSON.stringify({ unavailableProductIds: unavailable, extras: storageGet('pp_extras', []) || [] }),
     });
   }
 
@@ -3175,7 +3196,7 @@ initData();
           obs: order.obs || "",
           payment: payment.includes("pix") ? "pix" : payment.includes("cart") ? "cartao" : "dinheiro",
           items: (order.items || []).map(function (item) {
-            return { productId: item.id, kind: "pizza", name: item.name, size: item.size || "", border: item.border || "", qty: item.qty || 1, obs: item.obs || "", isHalfHalf: Boolean(item.isHalfHalf), flavors: item.flavors || null, unitPriceCents: Math.round((item.unitPrice || 0) * 100), basePriceCents: Math.round((item.basePrice || item.unitPrice || 0) * 100) };
+            return { productId: item.id, kind: "pizza", name: item.name, size: item.size || "", border: item.border || "", extras: item.extras || [], qty: item.qty || 1, obs: item.obs || "", isHalfHalf: Boolean(item.isHalfHalf), flavors: item.flavors || null, unitPriceCents: Math.round((item.unitPrice || 0) * 100), basePriceCents: Math.round((item.basePrice || item.unitPrice || 0) * 100) };
           }),
           total: order.total || 0,
           createdAtIso: new Date().toISOString(),
