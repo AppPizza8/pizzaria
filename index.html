@@ -669,6 +669,7 @@ const ALL_PAGES = {
   tables:    {icon:'🪑',label:'Mesas',section:'PRINCIPAL'},
   delivery:  {icon:'🛵',label:'Delivery',section:'PRINCIPAL'},
   kitchen:   {icon:'👨‍🍳',label:'Painel Cozinha',section:'PRINCIPAL'},
+  monitor:   {icon:'📡',label:'Monitor Entregas',section:'PRINCIPAL'},
   products:  {icon:'🍕',label:'Produtos',section:'GESTÃO'},
   borders:   {icon:'🔲',label:'Bordas',section:'GESTÃO'},
   clients:   {icon:'👤',label:'Clientes',section:'GESTÃO'},
@@ -680,9 +681,9 @@ const ALL_PAGES = {
 };
 
 const ROLE_PAGES = {
-  admin:      ['dashboard','pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','products','borders','clients','drivers','users','financeiro','settings','account'],
-  gerente:    ['dashboard','pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','products','clients','financeiro','account'],
-  caixa:      ['pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','account'],
+  admin:      ['dashboard','pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','monitor','products','borders','clients','drivers','users','financeiro','settings','account'],
+  gerente:    ['dashboard','pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','monitor','products','clients','financeiro','account'],
+  caixa:      ['pdv','mobileOrders','cashControl','orders','tables','delivery','kitchen','monitor','account'],
   entregador: ['delivery','account'],
   cozinha:    ['kitchen','account'],
 };
@@ -722,7 +723,7 @@ function toggleSidebar(){
 }
 
 let currentPage='';
-const PAGE_TITLES={dashboard:'Dashboard',pdv:'PDV / Novo Pedido',mobileOrders:'Pedidos pelo Celular',cashControl:'Caixa / Troco',orders:'Pedidos',tables:'Mesas',delivery:'Delivery',kitchen:'Painel Cozinha',products:'Produtos',borders:'Bordas',clients:'Clientes',drivers:'Entregadores',users:'Usuários',financeiro:'Financeiro',settings:'Configurações',account:'Minha Conta'};
+const PAGE_TITLES={dashboard:'Dashboard',pdv:'PDV / Novo Pedido',mobileOrders:'Pedidos pelo Celular',cashControl:'Caixa / Troco',orders:'Pedidos',tables:'Mesas',delivery:'Delivery',kitchen:'Painel Cozinha',monitor:'Monitor de Entregas e Pedidos',products:'Produtos',borders:'Bordas',clients:'Clientes',drivers:'Entregadores',users:'Usuários',financeiro:'Financeiro',settings:'Configurações',account:'Minha Conta'};
 
 let editingOrderId=null;
 let financeUnlockedSession=false;
@@ -738,7 +739,7 @@ function navigate(page){
   const el=document.getElementById('main-content');
   el.classList.remove('mobile-pdv-page');
   el.innerHTML='';
-  ({dashboard,pdv,mobileOrders,cashControl,orders,tables,delivery,kitchen,products,borders,clients,drivers,users,financeiro,settings,account})[page]?.(el);
+  ({dashboard,pdv,mobileOrders,cashControl,orders,tables,delivery,kitchen,monitor,products,borders,clients,drivers,users,financeiro,settings,account})[page]?.(el);
 }
 
 // ============================================================
@@ -1748,18 +1749,40 @@ function kitchenStartOrder(id){
 function kitchenItemMarkup(o){
   return (o.items||[]).map((item,itemIndex)=>{const qty=Math.max(1,Number(item.qty)||1),name=itemDisplayName(item),size=item.size&&item.size!=='Promoção'?item.size:'';const sizeClass=String(size||'').toLowerCase();return Array.from({length:qty},(_,unit)=>{const done=o.status==='ready'||o.status==='delivery'||kitchenUnitDone(item,unit);return `<label class="kitchen-v2-pizza ${done?'done':''}"><input type="checkbox" ${done?'checked':''} ${o.status==='making'?'':'disabled'} onchange="kitchenToggleUnit(${o.id},${itemIndex},${unit},this.checked)"><span class="kv2-size ${sizeClass}">${size||'•'}</span><span class="kv2-name">${name}${item.border&&item.border!=='Sem Borda'?` <small>· ${item.border}</small>`:''}</span><span class="kv2-item-state">${done?'PRONTA':'PENDENTE'}</span></label>`}).join('')}).join('');
 }
+function isTodayOrder(o){const t=getOrderTimestamp(o);if(!t)return false;const d=new Date(t),n=new Date();return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()&&d.getDate()===n.getDate();}
 function kitchen(el){
   const orders=S.get('pp_orders',[]),active=orders.filter(o=>['pending','making','ready','delivery'].includes(o.status));
-  const queue=active.filter(o=>o.status==='pending'||o.status==='making'),completed=active.filter(o=>o.status==='ready'||o.status==='delivery');
+  const queue=active.filter(o=>o.status==='pending'||o.status==='making'),completed=orders.filter(o=>['ready','delivery','done'].includes(o.status)&&isTodayOrder(o));
   const making=queue.filter(o=>o.status==='making');
   const date=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
-  el.innerHTML=`<div class="kitchen-v2"><div class="kitchen-v2-head"><div class="kitchen-v2-brand"><span class="kv2-logo">🍕</span><div><h2>Pizzaria Patrício · Painel Cozinha</h2><p>Produção operacional</p></div></div><div class="kitchen-v2-clock"><span id="kitchen-v2-time">--:--:--</span><small>${date}</small><div class="kitchen-v2-live"><i></i> Cozinha ativa <button class="btn btn-gray btn-xs" onclick="navigate('kitchen')">↻</button></div></div></div><div class="kitchen-v2-metrics"><div class="kitchen-v2-metric total"><strong>${active.length}</strong><span>Pedidos no total</span></div><div class="kitchen-v2-metric prod"><strong>${making.length}</strong><span>Em produção</span></div><div class="kitchen-v2-metric done"><strong>${completed.length}</strong><span>Liberados</span></div></div><div class="kitchen-v2-queue-label">🔥 Fila de produção <span>${queue.length}</span></div><div class="kitchen-v2-list">${queue.length?[...queue].sort((a,b)=>getOrderTimestamp(a)-getOrderTimestamp(b)).map(o=>kitchenCard(o,o.status)).join(''):'<div class="kitchen-v2-empty">Nenhum pedido aguardando produção.</div>'}</div>${completed.length?`<div class="kitchen-v2-finished"><div class="kitchen-v2-queue-label kitchen-v2-finished-label">✅ Pedidos liberados <span>${completed.length}</span></div><div class="kitchen-v2-finished-list">${[...completed].sort((a,b)=>getOrderTimestamp(b)-getOrderTimestamp(a)).map(o=>kitchenFinishedCard(o)).join('')}</div></div>`:''}</div>`;
+  el.innerHTML=`<div class="kitchen-v2"><div class="kitchen-v2-head"><div class="kitchen-v2-brand"><span class="kv2-logo">🍕</span><div><h2>Pizzaria Patrício · Painel Cozinha</h2><p>Produção operacional</p></div></div><div class="kitchen-v2-clock"><span id="kitchen-v2-time">--:--:--</span><small>${date}</small><div class="kitchen-v2-live"><i></i> Cozinha ativa <button class="btn btn-gray btn-xs" onclick="navigate('kitchen')">↻</button></div></div></div><div class="kitchen-v2-metrics"><div class="kitchen-v2-metric total"><strong>${active.length}</strong><span>Pedidos no total</span></div><div class="kitchen-v2-metric prod"><strong>${making.length}</strong><span>Em produção</span></div><div class="kitchen-v2-metric done"><strong>${completed.length}</strong><span>Liberados</span></div></div><div class="kitchen-v2-queue-label">🔥 Fila de produção <span>${queue.length}</span></div><div class="kitchen-v2-list">${queue.length?[...queue].sort((a,b)=>getOrderTimestamp(a)-getOrderTimestamp(b)).map(o=>kitchenCard(o,o.status)).join(''):'<div class="kitchen-v2-empty">Nenhum pedido aguardando produção.</div>'}</div>${completed.length?`<div class="kitchen-v2-finished"><div class="kitchen-v2-queue-label kitchen-v2-finished-label">✅ Prontos de hoje <span>${completed.length}</span></div><div class="kitchen-v2-finished-list">${[...completed].sort((a,b)=>getOrderTimestamp(b)-getOrderTimestamp(a)).map(o=>kitchenFinishedCard(o)).join('')}</div></div>`:''}</div>`;
   if(kitchenClockTimer)clearInterval(kitchenClockTimer);const tick=()=>{const x=document.getElementById('kitchen-v2-time');if(x)x.textContent=new Date().toLocaleTimeString('pt-BR');};tick();kitchenClockTimer=setInterval(tick,1000);
 }
 function kitchenFinishedCard(o){const type=o.type==='mesa'&&o.tableId?`Mesa ${o.tableId}`:({delivery:'Delivery',retirada:'Retirada',mesa:'Mesa'}[o.type]||o.type||'');return `<div class="kitchen-v2-finished-item"><div><strong>#${String(getOrderNumber(o)).padStart(3,'0')}</strong>${o.client?`<span>${o.client}</span>`:''} <small>✓ ${o.status==='delivery'?'Aguardando entregador':type}</small></div>${o.status==='ready'?`<button class="btn btn-green btn-xs" onclick="checkoutOrder(${o.id})">Concluir</button>`:'<small>Liberado</small>'}</div>`;}
 function kitchenCard(o,status){
   const progress=kitchenOrderProgress(o),type={delivery:'🛵 Delivery',mesa:o.tableId?`🪑 Mesa ${o.tableId}`:'🪑 Mesa',retirada:'🏠 Retirada'}[o.type]||o.type||'';
   return `<div class="kitchen-v2-card ${progress.total>=5?'large':''} ${status==='ready'||status==='delivery'?'ready':''}"><div><div class="kitchen-v2-order">PEDIDO #${String(getOrderNumber(o)).padStart(3,'0')}</div><small class="kitchen-v2-order"><small>⏱ ${o.createdAt}</small></small><div class="kitchen-v2-ident">${o.client?`👤 ${o.client}<br>`:''}${type}</div></div><div><div class="kitchen-v2-pizzas">${kitchenItemMarkup(o)}</div>${o.obs?`<div class="kitchen-v2-note">📝 ${o.obs}</div>`:''}<div class="kitchen-v2-progress">${progress.done} de ${progress.total} itens prontos · <b>${progress.total?Math.round(progress.done/progress.total*100):0}%</b></div></div><div class="kitchen-v2-actions"><div class="kitchen-v2-status">${status==='pending'?'AGUARDANDO':status==='making'?'EM PRODUÇÃO':status==='delivery'?'AGUARDANDO ENTREGADOR':'PRONTO'}</div>${status==='pending'?`<button class="btn btn-blue btn-sm" onclick="kitchenStartOrder(${o.id})">🔥 Iniciar produção</button>`:''}${status==='making'&&!progress.complete?`<span style="font-size:11px;color:#94a3b8;text-align:center">Marque cada item pronto</span>`:''}${status==='ready'?`<button class="btn btn-green btn-sm" onclick="checkoutOrder(${o.id})">💰 Concluir</button>`:''}${status==='delivery'?`<span style="font-size:11px;color:#4ade80;text-align:center">Pedido liberado</span>`:''}</div></div>`;
+}
+
+
+let monitorTimer=null;
+function monitor(el){
+  const orders=S.get('pp_orders',[]).filter(o=>isTodayOrder(o));
+  const cols=[['pending','⏳ Aguardando'],['making','🔥 Preparando'],['ready','✅ Pronto'],['delivery','🛵 Em entrega'],['done','🏁 Entregue']];
+  const deliveries=orders.filter(o=>o.type==='delivery'&&o.status!=='cancelled');
+  const card=o=>{const mins=Math.max(0,Math.round((Date.now()-getOrderTimestamp(o))/60000));const type={delivery:'🛵 Delivery',mesa:o.tableId?'🪑 Mesa '+o.tableId:'🪑 Mesa',retirada:'🏠 Retirada'}[o.type]||o.type;return `<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><strong>#${getOrderNumber(o)} ${o.client||''}</strong><span style="color:var(--muted);font-size:12px">há ${mins} min</span></div><div style="font-size:12px;color:var(--muted)">${type} · ${fmt(o.total)}${o.address?' · 📍 '+o.address:''}</div><div style="font-size:12px;margin-top:4px">${(o.items||[]).map(i=>itemDisplayStacked(i)).join('')}</div></div>`;};
+  el.innerHTML=`<div class="page-header" style="margin-bottom:14px"><h2>📡 Monitor de hoje</h2><button class="btn btn-gray btn-sm" onclick="navigate('monitor')">↻ Atualizar</button></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+    <div class="metric-card"><div><div class="metric-val">${orders.filter(o=>o.status!=='cancelled').length}</div><div class="metric-label">Pedidos hoje</div></div></div>
+    <div class="metric-card"><div><div class="metric-val">${deliveries.filter(o=>o.status==='delivery').length}</div><div class="metric-label">Em entrega agora</div></div></div>
+    <div class="metric-card"><div><div class="metric-val">${deliveries.filter(o=>o.status==='done').length}</div><div class="metric-label">Entregues hoje</div></div></div>
+    <div class="metric-card"><div><div class="metric-val">${fmt(orders.filter(o=>o.status!=='cancelled').reduce((a,o)=>a+(o.total||0),0))}</div><div class="metric-label">Total de hoje</div></div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:start">
+  ${cols.map(([st,label])=>{const list=orders.filter(o=>o.status===st);return `<div><h3 style="margin-bottom:10px">${label} (${list.length})</h3>${list.length?list.map(card).join(''):'<p style="color:var(--muted);font-size:13px">Nenhum</p>'}</div>`;}).join('')}
+  </div>`;
+  if(monitorTimer)clearInterval(monitorTimer);
+  monitorTimer=setInterval(()=>{if(currentPage==='monitor')navigate('monitor');else clearInterval(monitorTimer);},15000);
 }
 
 // ============================================================
