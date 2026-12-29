@@ -820,7 +820,7 @@ function itemDisplayName(item){
   if(item?.isHalfHalf){
     const first=item.flavors?.[0]?.name||item.name||'Sabor 1';
     const second=item.flavors?.[1]?.name||item.halfFlavorName||'Sabor 2';
-    return `½ ${first} + ½ ${second}`;
+    return `Pizza meio a meio: ½ ${first} + ½ ${second}`;
   }
   return item?.name||'Item';
 }
@@ -1404,7 +1404,7 @@ function updatePizzaOptionPreview(prefix){
     const price1=getProductSize(flavor1,selectedSizeName).price;
     const price2=getProductSize(flavor2,selectedSizeName).price;
     basePrice=Math.max(price1,price2);
-    note=`Meio a meio: ${flavor1?.name||'Sabor 1'} + ${flavor2?.name||'Sabor 2'} · cobrado pelo maior: ${fmt(basePrice+borderPrice+extrasPrice)}`;
+    note=`Pizza meio a meio: ${flavor1?.name||'Sabor 1'} + ${flavor2?.name||'Sabor 2'} · cobrado pelo maior: ${fmt(basePrice+borderPrice+extrasPrice)}`;
   } else {
     note=`Preço da pizza: ${fmt(basePrice+borderPrice+extrasPrice)}`;
   }

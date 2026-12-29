@@ -557,7 +557,7 @@ function openPizzaOptions(pizzaId, size, secondId = null) {
       addToCart({
         kind: "pizza",
         productId: pizza.id,
-        name: second ? `Meio a meio: ${pizza.name} + ${second.name}` : pizza.name,
+        name: second ? `Pizza meio a meio: ${pizza.name} + ${second.name}` : pizza.name,
         size,
         border: state.border,
         extraIds: [...state.extraIds],
