@@ -829,7 +829,7 @@ function itemDisplayStacked(item){
   if(item?.isHalfHalf){
     const first=item.flavors?.[0]?.name||item.name||'Sabor 1';
     const second=item.flavors?.[1]?.name||item.halfFlavorName||'Sabor 2';
-    return `${item.qty||1}x${size}<br>½ ${first}<br>½ ${second}`;
+    return `${item.qty||1}x${size} Pizza meio a meio<br>½ ${first}<br>½ ${second}`;
   }
   return `${item?.qty||1}x${size} ${item?.name||'Item'}`;
 }
