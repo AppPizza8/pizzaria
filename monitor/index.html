@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor — Pizzaria Patrício</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111827;color:#f9fafb;margin:0;padding:16px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#9ca3af;font-size:13px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.card{background:#1f2937;border:1px solid #374151;border-radius:14px;padding:14px}
+.card b{font-size:24px;display:block}.card span{color:#9ca3af;font-size:13px}
+.pix b{color:#2dd4bf}.din b{color:#4ade80}.car b{color:#60a5fa}.tot b{color:#fbbf24}
+.order{background:#1f2937;border:1px solid #374151;border-radius:14px;padding:12px;margin-bottom:10px}
+.order .top{display:flex;justify-content:space-between;gap:8px}
+.badge{font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:#374151}
+.pending{background:#92400e}.making{background:#9a3412}.ready{background:#166534}.delivery{background:#1d4ed8}.done{background:#14532d}.cancelled{background:#7f1d1d}
+.meta{color:#9ca3af;font-size:13px;margin-top:4px}.items{font-size:14px;margin-top:6px}
+#login{max-width:340px;margin:60px auto;text-align:center}
+input{width:100%;box-sizing:border-box;padding:16px;font-size:22px;text-align:center;border-radius:12px;border:1px solid #374151;background:#1f2937;color:#fff;margin:14px 0}
+button{width:100%;padding:16px;font-size:18px;font-weight:800;border:0;border-radius:12px;background:#dc2626;color:#fff;cursor:pointer}
+.err{color:#f87171;min-height:20px}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>📡 Monitor</h1>
+  <p class="sub">Pizzaria Patrício — só pro dono</p>
+  <input id="pin" type="password" inputmode="numeric" placeholder="Seu código" autocomplete="off">
+  <button onclick="enter()">Entrar</button>
+  <p class="err" id="err"></p>
+</div>
+<div id="app" style="display:none">
+  <h1>📡 Monitor de hoje</h1>
+  <p class="sub" id="updated"></p>
+  <div class="grid" id="cards"></div>
+  <div id="orders"></div>
+</div>
+<script>
+const ENDPOINT="https://pizzaria-patricio-pedidos.patriciopizzaria-0b3.workers.dev";
+let pin=localStorage.getItem("pp_monitor_pin")||"";
+const fmt=v=>"R$ "+Number(v||0).toFixed(2).replace(".",",");
+const labels={pending:"⏳ Aguardando",making:"🔥 Preparando",ready:"✅ Pronto",delivery:"🛵 Em entrega",done:"🏁 Entregue",cancelled:"❌ Cancelado"};
+const types={delivery:"🛵 Delivery",mesa:"🪑 Mesa",retirada:"🏠 Retirada"};
+function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+async function load(){
+  const r=await fetch(ENDPOINT+"/monitor",{headers:{"X-Owner-Pin":pin}});
+  if(!r.ok)throw new Error("Código inválido ou ainda não criado no computador da pizzaria.");
+  const d=await r.json();render(d.snapshot);
+}
+function render(s){
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="block";
+  if(!s){document.getElementById("updated").textContent="Ainda sem dados: abra o sistema no computador da pizzaria, logado, pra ele enviar o resumo.";return;}
+  const mins=s.savedAt?Math.max(0,Math.round((Date.now()-Date.parse(s.savedAt))/60000)):0;
+  document.getElementById("updated").textContent="Atualizado há "+mins+" min · "+(s.date||"")+" · atualiza sozinho";
+  const p=s.payments||{};
+  document.getElementById("cards").innerHTML=
+    `<div class="card pix"><b>${fmt(p.pix)}</b><span>📱 Pix</span></div>
+     <div class="card din"><b>${fmt(p.dinheiro)}</b><span>💵 Dinheiro</span></div>
+     <div class="card car"><b>${fmt(p.cartao)}</b><span>💳 Cartão</span></div>
+     <div class="card tot"><b>${fmt(s.total)}</b><span>💰 Total de hoje</span></div>`;
+  const orders=[...(s.orders||[])].reverse();
+  document.getElementById("orders").innerHTML=orders.length?orders.map(o=>{
+    const wait=o.createdAtMs?Math.max(0,Math.round((Date.now()-o.createdAtMs)/60000)):0;
+    return `<div class="order"><div class="top"><strong>#${esc(o.number)} ${esc(o.client)}</strong><span class="badge ${esc(o.status)}">${labels[o.status]||esc(o.status)}</span></div>
+    <div class="meta">${types[o.type]||esc(o.type)} · ${fmt(o.total)} · há ${wait} min${o.address?" · 📍 "+esc(o.address):""}</div>
+    <div class="items">${(o.items||[]).map(i=>`${i.qty}× ${esc(i.name)}${i.size?" ("+esc(i.size)+")":""}`).join("<br>")}</div></div>`;
+  }).join(""):'<p class="sub">Nenhum pedido hoje ainda.</p>';
+}
+async function enter(){
+  pin=document.getElementById("pin").value.trim();
+  try{await load();localStorage.setItem("pp_monitor_pin",pin);}
+  catch(e){document.getElementById("err").textContent=e.message;}
+}
+if(pin){load().catch(()=>{localStorage.removeItem("pp_monitor_pin");});}
+setInterval(()=>{if(pin&&document.getElementById("app").style.display!=="none")load().catch(()=>{});},20000);
+</script>
+</body>
+</html>

@@ -3238,6 +3238,39 @@ initData();
     }
   }
 
+
+  async function setOwnerPin() {
+    var config = getConfig();
+    if (!config.endpoint || !config.token) { if (!(await configure())) return; config = getConfig(); }
+    var pin = window.prompt("Crie o código do SEU celular (monitor): de 4 a 8 números.\nNão passe esse código pro entregador: com ele dá pra ver quanto entrou de Pix, dinheiro e cartão.", "");
+    if (pin === null) return;
+    pin = pin.trim();
+    if (!/^\d{4,8}$/.test(pin)) { window.alert("Código inválido: use de 4 a 8 números."); return; }
+    try {
+      await apiCall(config, "/admin/owner-pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: pin }) });
+      window.alert("Código do monitor criado. ✅\nNo seu celular, abre pizzaapp8.com.br/monitor e digita esse código.");
+    } catch (e) { window.alert("Não consegui criar o código agora.\nDetalhe: " + (e && e.message ? e.message : e)); }
+  }
+
+  async function syncMonitorSnapshot(config) {
+    var orders = readOrders().filter(function (o) { return typeof isTodayOrder === "function" ? isTodayOrder(o) : true; });
+    var pay = { pix: 0, dinheiro: 0, cartao: 0, pendente: 0 };
+    orders.forEach(function (o) {
+      if (o.status === "cancelled") return;
+      if (Array.isArray(o.payment)) o.payment.forEach(function (x) { var t = String(x.type || "").toLowerCase(); if (pay[t] !== undefined) pay[t] += Number(x.value) || 0; });
+      else { var t2 = String(o.payment || "").toLowerCase(); if (t2.includes("pix")) pay.pix += o.total || 0; else if (t2.includes("cart")) pay.cartao += o.total || 0; else if (t2.includes("dinheiro")) pay.dinheiro += o.total || 0; else pay.pendente += o.total || 0; }
+    });
+    var snapshot = {
+      date: new Date().toLocaleDateString("pt-BR"),
+      payments: pay,
+      total: orders.filter(function (o) { return o.status !== "cancelled"; }).reduce(function (a, o) { return a + (o.total || 0); }, 0),
+      orders: orders.slice(-60).map(function (o) {
+        return { number: (typeof getOrderNumber === "function" ? getOrderNumber(o) : o.id), client: o.client || "", type: o.type || "", status: o.status, total: o.total || 0, address: o.address || "", createdAtMs: (typeof getOrderTimestamp === "function" ? getOrderTimestamp(o) : 0), items: (o.items || []).map(function (i) { return { name: (typeof itemDisplayName === "function" ? itemDisplayName(i) : i.name), size: i.size || "", qty: i.qty || 1 }; }) };
+      }),
+    };
+    await apiCall(config, "/admin/monitor-snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(snapshot) });
+  }
+
   async function pollNow() {
     if (polling) return { imported: 0, skipped: true };
     var config = getConfig();
@@ -3250,6 +3283,7 @@ initData();
     try {
       try { await syncAvailability(config); } catch (e) { console.warn("[pedidos-online] disponibilidade", e); }
       try { await syncManualDeliveryOrders(config); } catch (e) { console.warn("[pedidos-online] manual", e); }
+      try { await syncMonitorSnapshot(config); } catch (e) { console.warn("[pedidos-online] monitor", e); }
       var response = await fetch(config.endpoint + "/orders?status=pending&limit=50", {
         headers: { Authorization: "Bearer " + config.token },
       });
@@ -3377,6 +3411,16 @@ initData();
       "font:800 15px system-ui,sans-serif;padding:12px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
     driverBtn.onclick = setDriverPin;
     document.body.appendChild(driverBtn);
+
+    var ownerBtn = document.createElement("button");
+    ownerBtn.id = "pp-owner-btn";
+    ownerBtn.type = "button";
+    ownerBtn.textContent = "📡 Código do meu celular";
+    ownerBtn.title = "Criar ou trocar o código do monitor no celular do dono";
+    ownerBtn.style.cssText = "position:fixed;left:14px;bottom:114px;z-index:99998;background:#7c3aed;color:#fff;border:0;" +
+      "font:800 15px system-ui,sans-serif;padding:12px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
+    ownerBtn.onclick = setOwnerPin;
+    document.body.appendChild(ownerBtn);
   }
 
   var api = {
@@ -3385,6 +3429,7 @@ initData();
     pollNow: pollNow,
     configure: configure,
     setDriverPin: setDriverPin,
+    setOwnerPin: setOwnerPin,
     clearToken: clearToken,
     _buildLocalOrder: buildLocalOrder, // usado nos testes locais
     _mapItem: mapItem,
