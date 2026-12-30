@@ -38,6 +38,12 @@ textarea,input{width:100%;font-size:22px;padding:16px;border:2px solid #d6b98a;b
 <section class="card hidden" id="step-confirm-order">
 <h2>2. Confira o pedido</h2>
 <div class="result" id="order-result"></div>
+<p class="big"><strong>Se o tamanho estiver errado, toque no certo:</strong></p>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+<button class="secondary size-fix" data-size="P">P<br>Pequena</button>
+<button class="secondary size-fix" data-size="M">M<br>Média</button>
+<button class="secondary size-fix" data-size="G">G<br>Grande</button>
+</div>
 <button class="ok" id="confirm-order">✅ Tá certo</button>
 <button class="ghost" id="redo-order">🎙️ Falar de novo</button>
 </section>
@@ -127,9 +133,10 @@ function findItems(text,catalog){
 function parseOrder(text){
  const t=norm(text);
  const flavors=findItems(text,PIZZAS);
- let size="G",sizeLabel="Grande";
- if(/\b(pequena|pequeno|tamanho p)\b/.test(t)){size="P";sizeLabel="Pequena"}
- else if(/\b(media|medio|tamanho m)\b/.test(t)){size="M";sizeLabel="Média"}
+ let size=null,sizeLabel="Não falou o tamanho";
+ if(/\b(pequena|pequeno|pequenininha|brotinho|individual|quatro fatias|4 fatias|tamanho p|p)\b/.test(t)){size="P";sizeLabel="Pequena"}
+ else if(/\b(media|medio|seis fatias|6 fatias|tamanho m|m)\b/.test(t)){size="M";sizeLabel="Média"}
+ else if(/\b(grande|grandona|familia|oito fatias|8 fatias|tamanho g|g)\b/.test(t)){size="G";sizeLabel="Grande"}
  let border={name:"Sem Borda",price:0};
  if(!/\bsem borda\b/.test(t)){
    const b=BORDERS.find(x=>t.includes("borda de "+norm(x.name))||t.includes("borda "+norm(x.name)));
@@ -143,14 +150,14 @@ function parseOrder(text){
  const delivery=!/\b(retirar|retirada|buscar|pegar ai|pegar ai na pizzaria)\b/.test(t);
  if(!flavors.length)return null;
  const chosen=flavors.slice(0,2);
- const pizzaPrice=Math.max(...chosen.map(f=>f.prices[size]));
+ const pizzaPrice=size?Math.max(...chosen.map(f=>f.prices[size])):0;
  const total=pizzaPrice+border.price+drinks.reduce((s,d)=>s+d.price,0);
  return {text,flavors:chosen,size,sizeLabel,border,drinks,payment,delivery,total};
 }
 function orderSummary(o){
  const pizza=o.flavors.length===2?`Pizza meio a meio ${o.sizeLabel}: metade ${o.flavors[0].name}, metade ${o.flavors[1].name}`:`Pizza ${o.sizeLabel} de ${o.flavors[0].name}`;
  const drink=o.drinks.length?"\n🥤 "+o.drinks.map(d=>d.name).join(", "):"";
- return `🍕 ${pizza}\nBorda: ${o.border.name}${drink}\n${o.delivery?"🛵 Entrega sem taxa":"🏠 Retirada"}\nPagamento: ${o.payment}\nTotal: ${money(o.total)}`;
+ return `🍕 ${pizza}\nBorda: ${o.border.name}${drink}\n${o.delivery?"🛵 Entrega sem taxa":"🏠 Retirada"}\nPagamento: ${o.payment}\n${o.size?"Total: "+money(o.total):"⚠️ Toque no tamanho certo aqui embaixo"}`;
 }
 function showOrder(text){
  $("order-text").value=text;
@@ -169,9 +176,14 @@ function listen(button,status,onText,prompt){
  const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Rec){status.textContent="Este aparelho não aceita falar aqui. Use o campo escrito.";speak("Este aparelho não aceita falar aqui.");return}
  speechSynthesis&&speechSynthesis.cancel();
- const rec=new Rec();rec.lang="pt-BR";rec.interimResults=false;rec.maxAlternatives=1;
+ const rec=new Rec();rec.lang="pt-BR";rec.interimResults=false;rec.maxAlternatives=5;
  button.classList.add("listening");button.textContent="🔴 Ouvindo... pode falar";status.textContent=prompt;
- rec.onresult=e=>{const text=e.results[0][0].transcript;status.textContent="Ouvi: "+text;onText(text)};
+ rec.onresult=e=>{
+   const alternatives=Array.from(e.results[0]).map(a=>a.transcript);
+   const score=text=>{const t=norm(text);let n=0;if(/pequena|pequeno|media|medio|grande|familia|brotinho/.test(t))n+=5;if(findItems(text,PIZZAS).length)n+=5;if(/pix|dinheiro|cartao/.test(t))n+=2;return n};
+   const text=alternatives.sort((a,b)=>score(b)-score(a))[0];
+   status.textContent="Ouvi: "+text;onText(text)
+ };
  rec.onerror=e=>{status.textContent="Não consegui ouvir. Aperte e tente de novo."};
  rec.onend=()=>{button.classList.remove("listening");button.textContent=button.dataset.label};
  rec.start();
@@ -180,7 +192,16 @@ function listen(button,status,onText,prompt){
 $("mic-order").onclick=()=>listen($("mic-order"),$("status-order"),showOrder,"Fale seu pedido agora.");
 $("parse-order").onclick=()=>showOrder($("order-text").value);
 $("redo-order").onclick=()=>{$("step-confirm-order").classList.add("hidden");$("step-order").scrollIntoView({behavior:"smooth"});$("mic-order").click()};
+document.querySelectorAll(".size-fix").forEach(btn=>btn.onclick=()=>{
+ if(!order)return;
+ order.size=btn.dataset.size;
+ order.sizeLabel={P:"Pequena",M:"Média",G:"Grande"}[order.size];
+ order.total=Math.max(...order.flavors.map(f=>f.prices[order.size]))+order.border.price+order.drinks.reduce((sum,d)=>sum+d.price,0);
+ $("order-result").textContent=orderSummary(order);
+ speak("Tamanho corrigido para "+order.sizeLabel+". Total "+order.total+" reais. Se estiver certo, aperte o botão verde.");
+});
 $("confirm-order").onclick=()=>{
+ if(!order.size){speak("Toque no tamanho certo: pequena, média ou grande.");return}
  if(order.delivery){
    $("step-address").classList.remove("hidden");$("step-address").scrollIntoView({behavior:"smooth"});
    speak("Agora fale seu endereço: rua, número, bairro e ponto de referência. Depois aperte o botão azul para mandar sua localização.");
