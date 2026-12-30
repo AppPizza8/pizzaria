@@ -1,78 +1,40 @@
 <!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pizzaria Patrício — Simulação pedido por áudio</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pizzaria Patrício — Pedido por perguntas</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#fff7e8;color:#3b1d0d}
-main{max-width:720px;margin:auto;padding:18px 14px 40px}
-.hero{background:#3b1d0d;color:#fff;border-radius:22px;padding:22px;text-align:center}
-.hero h1{margin:0;font-size:34px}.hero p{font-size:20px;line-height:1.35}
-.badge{display:inline-block;background:#f59e0b;color:#2b1405;font-weight:900;border-radius:999px;padding:8px 14px;font-size:18px}
+main{max-width:720px;margin:auto;padding:16px 12px 40px}
+.hero{background:#3b1d0d;color:#fff;border-radius:22px;padding:20px;text-align:center}
+.hero h1{margin:4px 0;font-size:34px}.badge{background:#f59e0b;color:#2b1405;font-weight:900;border-radius:999px;padding:7px 13px;display:inline-block}
 .card{background:#fff;border:3px solid #ead9bd;border-radius:22px;padding:18px;margin-top:16px;box-shadow:0 8px 24px #0001}
-h2{font-size:28px;margin:0 0 10px}.big{font-size:22px;line-height:1.4}.muted{color:#72563d;font-size:18px;line-height:1.4}
-button{width:100%;border:0;border-radius:18px;padding:20px 14px;font-size:25px;font-weight:900;cursor:pointer;margin-top:12px}
+.step{color:#9a3412;font-weight:900;font-size:18px;text-transform:uppercase}
+h2{font-size:32px;line-height:1.2;margin:8px 0 14px}
+button{width:100%;border:0;border-radius:18px;padding:19px 12px;font-size:25px;font-weight:900;cursor:pointer;margin-top:11px}
 .mic{background:#c2410c;color:#fff}.mic.listening{background:#b91c1c;animation:pulse 1s infinite}
 @keyframes pulse{50%{transform:scale(.98);opacity:.82}}
-.ok{background:#15803d;color:#fff}.secondary{background:#fde68a;color:#451a03}.loc{background:#1d4ed8;color:#fff}.ghost{background:#eee2cf;color:#451a03}
-textarea,input{width:100%;font-size:22px;padding:16px;border:2px solid #d6b98a;border-radius:16px;margin-top:10px;background:#fffdf7}
-.result{background:#fff7ed;border:2px dashed #c2410c;border-radius:18px;padding:16px;font-size:23px;line-height:1.45;white-space:pre-line}
-.hidden{display:none}.example{background:#fffbeb;border-radius:14px;padding:12px;font-size:19px;line-height:1.4}
-.status{font-size:20px;font-weight:800;margin-top:12px;min-height:28px}
-</style>
-</head>
-<body><main>
-<section class="hero"><div class="badge">SIMULAÇÃO — não envia pedido</div><h1>🍕 Pizzaria Patrício</h1><p>Pedido falando, sem precisar ler nem digitar.</p></section>
-
-<section class="card" id="step-order">
-<h2>1. Fale seu pedido</h2>
-<p class="big">Aperte o botão e fale a pizza, o tamanho, a borda e como vai pagar.</p>
-<div class="example">Exemplo: “Quero uma pizza grande, metade calabresa e metade frango catupiry, borda de catupiry, para entregar, pago no Pix.”</div>
-<button class="mic" id="mic-order">🎙️ Pedir falando</button>
-<div class="status" id="status-order"></div>
-<textarea id="order-text" rows="3" placeholder="Se o microfone não funcionar, escreva o pedido aqui"></textarea>
-<button class="secondary" id="parse-order">Entender o que escrevi</button>
+.choice{background:#fde68a;color:#451a03}.ok{background:#15803d;color:#fff}.loc{background:#1d4ed8;color:#fff}.ghost{background:#eee2cf;color:#451a03}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.grid2 button,.grid3 button{margin-top:0}
+.flavors{display:grid;grid-template-columns:1fr 1fr;gap:9px}.flavors button{font-size:20px;padding:15px 7px;margin:0}
+.status{font-size:20px;font-weight:800;margin-top:13px;min-height:28px;line-height:1.35}
+.summary{background:#fff7ed;border:2px dashed #c2410c;border-radius:18px;padding:16px;font-size:23px;line-height:1.45;white-space:pre-line}
+textarea,input{width:100%;font-size:22px;padding:15px;border:2px solid #d6b98a;border-radius:16px;margin-top:10px}
+.small{font-size:18px;color:#72563d;line-height:1.4}.hidden{display:none}
+.progress{height:12px;background:#ead9bd;border-radius:99px;overflow:hidden;margin-top:14px}.bar{height:100%;background:#ea580c;width:8%;transition:.3s}
+</style></head><body><main>
+<section class="hero"><span class="badge">SIMULAÇÃO — não envia pedido</span><h1>🍕 Pizzaria Patrício</h1><p style="font-size:21px">Eu pergunto, você responde falando ou tocando.</p><div class="progress"><div class="bar" id="bar"></div></div></section>
+<section class="card">
+<div class="step" id="step-label">Pergunta 1</div>
+<h2 id="question">Qual o tamanho da pizza que você quer?</h2>
+<div id="choices"></div>
+<button class="mic" id="mic">🎙️ Responder falando</button>
+<div class="status" id="status"></div>
+<div id="extra"></div>
 </section>
-
-<section class="card hidden" id="step-confirm-order">
-<h2>2. Confira o pedido</h2>
-<div class="result" id="order-result"></div>
-<p class="big"><strong>Se o tamanho estiver errado, toque no certo:</strong></p>
-<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
-<button class="secondary size-fix" data-size="P">P<br>Pequena</button>
-<button class="secondary size-fix" data-size="M">M<br>Média</button>
-<button class="secondary size-fix" data-size="G">G<br>Grande</button>
-</div>
-<button class="ok" id="confirm-order">✅ Tá certo</button>
-<button class="ghost" id="redo-order">🎙️ Falar de novo</button>
-</section>
-
-<section class="card hidden" id="step-address">
-<h2>3. Fale o endereço</h2>
-<p class="big">Fale rua, número, bairro e um ponto de referência.</p>
-<button class="mic" id="mic-address">🎙️ Falar endereço</button>
-<div class="status" id="status-address"></div>
-<textarea id="address-text" rows="3" placeholder="O endereço falado aparece aqui"></textarea>
-<button class="loc" id="location-btn">📍 Apertar para mandar minha localização</button>
-<div class="status" id="location-status">Localização ainda não enviada.</div>
-<button class="ok" id="confirm-address">✅ Endereço tá certo</button>
-</section>
-
-<section class="card hidden" id="step-name">
-<h2>4. Seu nome</h2>
-<button class="mic" id="mic-name">🎙️ Falar meu nome</button>
-<div class="status" id="status-name"></div>
-<input id="name-text" placeholder="Seu nome aparece aqui">
-<button class="ok" id="confirm-name">✅ Continuar</button>
-</section>
-
-<section class="card hidden" id="step-final">
-<h2>5. Pedido pronto</h2>
-<div class="result" id="final-result"></div>
-<button class="ok" id="send-sim">🍕 Simular enviar pedido</button>
+<section class="card">
+<h2 style="font-size:25px">Seu pedido até agora</h2>
+<div class="summary" id="summary">Ainda nada escolhido.</div>
 <button class="ghost" id="restart">Começar de novo</button>
-<div class="status" id="send-status"></div>
 </section>
 </main>
 <script>
@@ -90,16 +52,10 @@ const PIZZAS=[
 {name:"4 Queijos",aliases:["quatro queijos","4 queijos"],prices:{P:30,M:53,G:62}},
 {name:"Nordestina",aliases:["nordestina"],prices:{P:32,M:55,G:65}},
 {name:"Carne de Sol na Nata",aliases:["carne de sol na nata"],prices:{P:32,M:55,G:65}},
-{name:"Carne de Sol",aliases:["carne de sol"],prices:{P:32,M:55,G:65}}
-];
-const BORDERS=[{name:"Catupiry",price:6},{name:"Cheddar",price:6},{name:"Chocolate",price:8},{name:"Brigadeiro",price:8}];
-const DRINKS=[
-{name:"Coca-Cola 2L",aliases:["coca cola dois litros","coca cola 2 litros","coca dois litros","coca 2l"],price:16},
-{name:"Coca-Cola 1L",aliases:["coca cola um litro","coca cola 1 litro","coca um litro","coca 1l","coca cola","coca"],price:11},
-{name:"Cajuína 2L",aliases:["cajuina dois litros","cajuína dois litros","cajuina 2 litros"],price:16},
-{name:"Cajuína 1L",aliases:["cajuina um litro","cajuína um litro","cajuina 1 litro","cajuina","cajuína"],price:11}
-];
-let order=null, locationData=null;
+{name:"Carne de Sol",aliases:["carne de sol"],prices:{P:32,M:55,G:65}}];
+const BORDERS=[{name:"Sem Borda",price:0},{name:"Catupiry",price:6},{name:"Cheddar",price:6},{name:"Chocolate",price:8},{name:"Brigadeiro",price:8}];
+const state={size:null,sizeLabel:null,half:null,flavors:[],border:null,delivery:null,address:"",location:null,payment:null,change:null,name:""};
+let step="size";
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 const money=v=>"R$ "+Number(v).toFixed(2).replace(".",",");
@@ -116,133 +72,227 @@ function speak(text){
   speechSynthesis.speak(u);
  }catch(e){}
 }
-function findItems(text,catalog){
- const t=" "+norm(text)+" ", found=[];
- const aliases=[];
- catalog.forEach(item=>item.aliases.forEach(alias=>aliases.push({item,alias:norm(alias)})));
- aliases.sort((a,b)=>b.alias.length-a.alias.length);
- let work=t;
- aliases.forEach(({item,alias})=>{
-   if(work.includes(" "+alias+" ") && !found.includes(item)){
-     found.push(item);
-     work=work.replace(" "+alias+" "," ");
-   }
- });
- return found;
+function total(){
+ if(!state.size||!state.flavors.length)return 0;
+ return Math.max(...state.flavors.map(f=>f.prices[state.size]))+(state.border?state.border.price:0);
 }
-function parseOrder(text){
- const t=norm(text);
- const flavors=findItems(text,PIZZAS);
- let size=null,sizeLabel="Não falou o tamanho";
- if(/\b(pequena|pequeno|pequenininha|brotinho|individual|quatro fatias|4 fatias|tamanho p|p)\b/.test(t)){size="P";sizeLabel="Pequena"}
- else if(/\b(media|medio|seis fatias|6 fatias|tamanho m|m)\b/.test(t)){size="M";sizeLabel="Média"}
- else if(/\b(grande|grandona|familia|oito fatias|8 fatias|tamanho g|g)\b/.test(t)){size="G";sizeLabel="Grande"}
- let border={name:"Sem Borda",price:0};
- if(!/\bsem borda\b/.test(t)){
-   const b=BORDERS.find(x=>t.includes("borda de "+norm(x.name))||t.includes("borda "+norm(x.name)));
-   if(b)border=b;
- }
- const drinks=findItems(text,DRINKS);
- let payment="Não falou";
- if(t.includes("pix"))payment="Pix";
- else if(t.includes("dinheiro"))payment="Dinheiro";
- else if(t.includes("cartao"))payment="Cartão";
- const delivery=!/\b(retirar|retirada|buscar|pegar ai|pegar ai na pizzaria)\b/.test(t);
- if(!flavors.length)return null;
- const chosen=flavors.slice(0,2);
- const pizzaPrice=size?Math.max(...chosen.map(f=>f.prices[size])):0;
- const total=pizzaPrice+border.price+drinks.reduce((s,d)=>s+d.price,0);
- return {text,flavors:chosen,size,sizeLabel,border,drinks,payment,delivery,total};
+function summaryText(){
+ const lines=[];
+ if(state.size)lines.push("🍕 Tamanho: "+state.sizeLabel+" ("+state.size+")");
+ if(state.half!==null)lines.push(state.half?"Pizza meio a meio":"Pizza inteira");
+ if(state.flavors.length)lines.push("Sabores: "+state.flavors.map(f=>f.name).join(" + "));
+ if(state.border)lines.push("Borda: "+state.border.name);
+ if(state.delivery!==null)lines.push(state.delivery?"🛵 Entrega sem taxa":"🏠 Retirada");
+ if(state.address)lines.push("📍 Endereço: "+state.address);
+ if(state.location)lines.push("✅ Localização exata enviada");
+ if(state.payment)lines.push("Pagamento: "+state.payment+(state.change?" — troco para "+money(state.change):state.payment==="Dinheiro"&&state.change===0?" — sem troco":""));
+ if(state.name)lines.push("Nome: "+state.name);
+ if(total())lines.push("Total: "+money(total()));
+ return lines.length?lines.join("\n"):"Ainda nada escolhido.";
 }
-function orderSummary(o){
- const pizza=o.flavors.length===2?`Pizza meio a meio ${o.sizeLabel}: metade ${o.flavors[0].name}, metade ${o.flavors[1].name}`:`Pizza ${o.sizeLabel} de ${o.flavors[0].name}`;
- const drink=o.drinks.length?"\n🥤 "+o.drinks.map(d=>d.name).join(", "):"";
- return `🍕 ${pizza}\nBorda: ${o.border.name}${drink}\n${o.delivery?"🛵 Entrega sem taxa":"🏠 Retirada"}\nPagamento: ${o.payment}\n${o.size?"Total: "+money(o.total):"⚠️ Toque no tamanho certo aqui embaixo"}`;
+function renderSummary(){$("summary").textContent=summaryText()}
+function buttons(items,cols=2){
+ $("choices").innerHTML=`<div class="${cols===3?"grid3":cols===1?"":"grid2"}">`+items.map((x,i)=>`<button class="${x.cls||"choice"}" data-i="${i}">${x.label}</button>`).join("")+"</div>";
+ $("choices").querySelectorAll("button").forEach((b,i)=>b.onclick=()=>items[i].action());
 }
-function showOrder(text){
- $("order-text").value=text;
- order=parseOrder(text);
- if(!order){
-   $("status-order").textContent="Não entendi o sabor. Fale de novo, por favor.";
-   speak("Não entendi o sabor. Fale de novo, por favor.");
+function ask(nextStep,label,question,spoken){
+ step=nextStep;$("step-label").textContent=label;$("question").textContent=question;$("status").textContent="";$("extra").innerHTML="";
+ const pct={size:10,half:22,flavors:38,border:52,delivery:64,address:76,payment:86,change:92,name:96,final:100}[step]||10;
+ $("bar").style.width=pct+"%";
+ renderSummary();
+ if(spoken)speak(spoken);
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function askSize(){
+ ask("size","Pergunta 1","Qual o tamanho da pizza que você quer?","Qual o tamanho da pizza que você quer? Pequena, média ou grande? Pode falar ou tocar no botão.");
+ buttons([
+  {label:"P<br>Pequena",action:()=>chooseSize("P","Pequena")},
+  {label:"M<br>Média",action:()=>chooseSize("M","Média")},
+  {label:"G<br>Grande",action:()=>chooseSize("G","Grande")}
+ ],3);
+}
+function chooseSize(size,label){state.size=size;state.sizeLabel=label;askHalf()}
+function askHalf(){
+ ask("half","Pergunta 2","Vai ser metade e metade?","Pizza "+state.sizeLabel+". Vai ser metade e metade? Responda sim ou não, ou toque no botão.");
+ buttons([
+  {label:"✅ Sim<br>metade e metade",action:()=>{state.half=true;askFlavors()}},
+  {label:"🍕 Não<br>um sabor só",action:()=>{state.half=false;askFlavors()}}
+ ]);
+}
+function askFlavors(){
+ const q=state.half?"Quais os sabores?":"Qual o sabor?";
+ ask("flavors","Pergunta 3",q,q+(state.half?" Fale os dois sabores. Por exemplo: calabresa e mussarela.":" Fale o sabor ou toque nele."));
+ $("choices").innerHTML='<div class="flavors">'+PIZZAS.map((p,i)=>`<button class="choice" data-i="${i}">${p.name}<br><small>${money(p.prices[state.size])}</small></button>`).join("")+"</div>";
+ $("choices").querySelectorAll("button").forEach((b,i)=>b.onclick=()=>chooseFlavors([PIZZAS[i]]));
+}
+function chooseFlavors(flavors){
+ flavors=[...new Set(flavors)];
+ if(state.half&&flavors.length===1){
+   state.flavors=flavors;
+   ask("flavors","Pergunta 3","Qual é a outra metade?","Primeira metade: "+flavors[0].name+". Qual é a outra metade?");
+   $("choices").innerHTML='<div class="flavors">'+PIZZAS.filter(p=>p!==flavors[0]).map(p=>`<button class="choice" data-name="${p.name}">${p.name}</button>`).join("")+"</div>";
+   $("choices").querySelectorAll("button").forEach(b=>b.onclick=()=>chooseFlavors([state.flavors[0],PIZZAS.find(p=>p.name===b.dataset.name)]));
    return;
  }
- $("order-result").textContent=orderSummary(order);
- $("step-confirm-order").classList.remove("hidden");
- $("step-confirm-order").scrollIntoView({behavior:"smooth"});
- speak("Confira seu pedido. "+orderSummary(order).replace(/\n/g,". ")+". Se estiver certo, aperte o botão verde Tá certo.");
+ state.flavors=flavors.slice(0,state.half?2:1);
+ askBorder();
 }
-function listen(button,status,onText,prompt){
- const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!Rec){status.textContent="Este aparelho não aceita falar aqui. Use o campo escrito.";speak("Este aparelho não aceita falar aqui.");return}
- speechSynthesis&&speechSynthesis.cancel();
- const rec=new Rec();rec.lang="pt-BR";rec.interimResults=false;rec.maxAlternatives=5;
- button.classList.add("listening");button.textContent="🔴 Ouvindo... pode falar";status.textContent=prompt;
- rec.onresult=e=>{
-   const alternatives=Array.from(e.results[0]).map(a=>a.transcript);
-   const score=text=>{const t=norm(text);let n=0;if(/pequena|pequeno|media|medio|grande|familia|brotinho/.test(t))n+=5;if(findItems(text,PIZZAS).length)n+=5;if(/pix|dinheiro|cartao/.test(t))n+=2;return n};
-   const text=alternatives.sort((a,b)=>score(b)-score(a))[0];
-   status.textContent="Ouvi: "+text;onText(text)
+function askBorder(){
+ ask("border","Pergunta 4","Quer borda recheada?","Quer borda recheada? Sem borda, catupiry, cheddar, chocolate ou brigadeiro?");
+ buttons(BORDERS.map(b=>({label:(b.name==="Sem Borda"?"Sem borda":b.name+"<br><small>+ "+money(b.price)+"</small>"),action:()=>{state.border=b;askDelivery()}})));
+}
+function askDelivery(){
+ ask("delivery","Pergunta 5","É para entrega ou retirada?","É para entrega ou retirada?");
+ buttons([
+  {label:"🛵 Entrega",action:()=>{state.delivery=true;askAddress()}},
+  {label:"🏠 Retirada",action:()=>{state.delivery=false;askPayment()}}
+ ]);
+}
+function askAddress(){
+ ask("address","Pergunta 6","Qual o endereço com referência?","Fale o endereço com referência: rua, número, bairro e ponto de referência. Depois aperte o botão azul para mandar sua localização.");
+ $("choices").innerHTML="";
+ $("extra").innerHTML=`<textarea id="address-input" rows="3" placeholder="O endereço falado aparece aqui"></textarea>
+ <button class="loc" id="location-btn">📍 Apertar para mandar minha localização</button>
+ <div class="status" id="location-status">Localização ainda não enviada.</div>
+ <button class="ok" id="address-ok">✅ Endereço tá certo</button>`;
+ $("location-btn").onclick=sendLocation;
+ $("address-ok").onclick=()=>{
+   state.address=$("address-input").value.trim();
+   if(!state.address){$("status").textContent="Fale o endereço primeiro.";speak("Fale o endereço primeiro.");return}
+   askPayment();
  };
- rec.onerror=e=>{status.textContent="Não consegui ouvir. Aperte e tente de novo."};
- rec.onend=()=>{button.classList.remove("listening");button.textContent=button.dataset.label};
- rec.start();
 }
-[["mic-order"],["mic-address"],["mic-name"]].forEach(([id])=>$(id).dataset.label=$(id).textContent);
-$("mic-order").onclick=()=>listen($("mic-order"),$("status-order"),showOrder,"Fale seu pedido agora.");
-$("parse-order").onclick=()=>showOrder($("order-text").value);
-$("redo-order").onclick=()=>{$("step-confirm-order").classList.add("hidden");$("step-order").scrollIntoView({behavior:"smooth"});$("mic-order").click()};
-document.querySelectorAll(".size-fix").forEach(btn=>btn.onclick=()=>{
- if(!order)return;
- order.size=btn.dataset.size;
- order.sizeLabel={P:"Pequena",M:"Média",G:"Grande"}[order.size];
- order.total=Math.max(...order.flavors.map(f=>f.prices[order.size]))+order.border.price+order.drinks.reduce((sum,d)=>sum+d.price,0);
- $("order-result").textContent=orderSummary(order);
- speak("Tamanho corrigido para "+order.sizeLabel+". Total "+order.total+" reais. Se estiver certo, aperte o botão verde.");
-});
-$("confirm-order").onclick=()=>{
- if(!order.size){speak("Toque no tamanho certo: pequena, média ou grande.");return}
- if(order.delivery){
-   $("step-address").classList.remove("hidden");$("step-address").scrollIntoView({behavior:"smooth"});
-   speak("Agora fale seu endereço: rua, número, bairro e ponto de referência. Depois aperte o botão azul para mandar sua localização.");
- }else{
-   $("step-name").classList.remove("hidden");$("step-name").scrollIntoView({behavior:"smooth"});
-   speak("Agora fale seu nome.");
- }
-};
-$("mic-address").onclick=()=>listen($("mic-address"),$("status-address"),text=>{
- $("address-text").value=text;
- speak("Ouvi o endereço: "+text+". Agora aperte o botão azul para mandar sua localização. Depois confira e aperte o botão verde.");
-},"Fale rua, número, bairro e referência.");
-$("location-btn").onclick=()=>{
+function sendLocation(){
  if(!navigator.geolocation){$("location-status").textContent="Este aparelho não manda localização.";return}
  $("location-status").textContent="Pedindo sua localização...";
  navigator.geolocation.getCurrentPosition(pos=>{
-   locationData={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:Math.round(pos.coords.accuracy||0)};
-   $("location-status").textContent=`✅ Localização recebida. Precisão de ${locationData.accuracy} metros.`;
-   speak("Localização recebida. Agora confira o endereço e aperte o botão verde.");
+   state.location={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:Math.round(pos.coords.accuracy||0)};
+   $("location-status").textContent="✅ Localização recebida. Precisão de "+state.location.accuracy+" metros.";
+   renderSummary();speak("Localização recebida. Confira o endereço e aperte o botão verde.");
  },()=>{
-   $("location-status").textContent="Localização não enviada. O pedido continua só com o endereço falado.";
-   speak("Localização não enviada. O pedido continua só com o endereço falado.");
+   $("location-status").textContent="Localização não enviada. Continua só com o endereço falado.";
+   speak("Localização não enviada. Continua só com o endereço falado.");
  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
-};
-$("confirm-address").onclick=()=>{
- if(!$("address-text").value.trim()){speak("Fale o endereço primeiro.");$("status-address").textContent="Fale o endereço primeiro.";return}
- $("step-name").classList.remove("hidden");$("step-name").scrollIntoView({behavior:"smooth"});
- speak("Agora fale seu nome.");
-};
-$("mic-name").onclick=()=>listen($("mic-name"),$("status-name"),text=>{$("name-text").value=text;speak("Nome: "+text+". Aperte o botão verde para continuar.")},"Fale seu nome.");
-$("confirm-name").onclick=()=>{
- const name=$("name-text").value.trim()||"Cliente";
- const address=order.delivery?`\n📍 Endereço: ${$("address-text").value.trim()}\n${locationData?"✅ Localização exata enviada":"⚠️ Sem localização exata"}`:"";
- $("final-result").textContent=`Nome: ${name}\n${orderSummary(order)}${address}`;
- $("step-final").classList.remove("hidden");$("step-final").scrollIntoView({behavior:"smooth"});
- speak(`Pedido pronto, ${name}. `+orderSummary(order).replace(/\n/g,". ")+". Aperte o botão verde para simular enviar.");
-};
-$("send-sim").onclick=()=>{
- $("send-status").textContent="✅ Simulação concluída. Nenhum pedido real foi enviado.";
- speak("Simulação concluída. Nenhum pedido real foi enviado.");
+}
+function askPayment(){
+ ask("payment","Pergunta 7","Qual a forma de pagamento?","Qual a forma de pagamento? Pix, dinheiro ou cartão?");
+ buttons([
+  {label:"📱 Pix",action:()=>choosePayment("Pix")},
+  {label:"💵 Dinheiro",action:()=>choosePayment("Dinheiro")},
+  {label:"💳 Cartão",action:()=>choosePayment("Cartão")}
+ ],3);
+}
+function choosePayment(payment){
+ state.payment=payment;
+ if(payment==="Dinheiro")askChange();else{state.change=null;askName()}
+}
+function askChange(){
+ ask("change","Pergunta 8","Precisa de troco para quanto?","Pagamento em dinheiro. Precisa de troco para quanto? Pode falar o valor ou tocar em sem troco.");
+ buttons([
+  {label:"Sem troco",action:()=>chooseChange(0)},
+  {label:"Troco para R$ 50",action:()=>chooseChange(50)},
+  {label:"Troco para R$ 100",action:()=>chooseChange(100)},
+  {label:"Troco para R$ 200",action:()=>chooseChange(200)}
+ ]);
+}
+function chooseChange(value){
+ if(value>0&&value<total()){$("status").textContent="O troco precisa ser maior que o total de "+money(total())+".";speak("Esse valor é menor que o total. Fale outro valor.");return}
+ state.change=value;askName();
+}
+function askName(){
+ ask("name","Última pergunta","Qual o seu nome?","Qual o seu nome?");
+ $("choices").innerHTML="";
+ $("extra").innerHTML=`<input id="name-input" placeholder="Seu nome aparece aqui"><button class="ok" id="name-ok">✅ Continuar</button>`;
+ $("name-ok").onclick=()=>{state.name=$("name-input").value.trim()||"Cliente";askFinal()};
+}
+function askFinal(){
+ ask("final","Confira","Tá tudo certo?","Confira seu pedido. "+summaryText().replace(/\n/g,". ")+". Se estiver certo, aperte o botão verde.");
+ $("mic").classList.add("hidden");
+ buttons([
+  {label:"✅ Tá certo<br>simular enviar",cls:"ok",action:()=>{
+     $("status").textContent="✅ Simulação concluída. Nenhum pedido real foi enviado.";
+     speak("Simulação concluída. Nenhum pedido real foi enviado.");
+  }},
+  {label:"🔄 Começar de novo",cls:"ghost",action:()=>location.reload()}
+ ]);
+}
+function findFlavors(text){
+ const t=" "+norm(text)+" ",found=[];let work=t;
+ const aliases=[];
+ PIZZAS.forEach(p=>p.aliases.forEach(a=>aliases.push({p,a:norm(a)})));
+ aliases.sort((x,y)=>y.a.length-x.a.length);
+ aliases.forEach(({p,a})=>{
+   if(work.includes(" "+a+" ")&&!found.includes(p)){found.push(p);work=work.replace(" "+a+" "," ")}
+ });
+ return found;
+}
+function handleSpeech(text){
+ const t=norm(text);
+ $("status").textContent="Ouvi: "+text;
+ if(step==="size"){
+   if(/\b(pequena|pequeno|brotinho|individual|p)\b/.test(t))return chooseSize("P","Pequena");
+   if(/\b(media|medio|m)\b/.test(t))return chooseSize("M","Média");
+   if(/\b(grande|grandona|familia|g)\b/.test(t))return chooseSize("G","Grande");
+ }
+ if(step==="half"){
+   if(/\b(sim|metade|meio a meio|dois sabores)\b/.test(t)){state.half=true;return askFlavors()}
+   if(/\b(nao|um sabor|inteira|so um)\b/.test(t)){state.half=false;return askFlavors()}
+ }
+ if(step==="flavors"){
+   const flavors=findFlavors(text);
+   if(flavors.length){
+     if(state.flavors.length===1&&state.half&&!flavors.includes(state.flavors[0]))return chooseFlavors([state.flavors[0],flavors[0]]);
+     return chooseFlavors(flavors);
+   }
+ }
+ if(step==="border"){
+   if(t.includes("sem borda")||t==="nao"){state.border=BORDERS[0];return askDelivery()}
+   const b=BORDERS.slice(1).find(x=>t.includes(norm(x.name)));
+   if(b){state.border=b;return askDelivery()}
+ }
+ if(step==="delivery"){
+   if(/\b(entrega|entregar|delivery)\b/.test(t)){state.delivery=true;return askAddress()}
+   if(/\b(retirada|retirar|buscar|pegar)\b/.test(t)){state.delivery=false;return askPayment()}
+ }
+ if(step==="address"){
+   const input=$("address-input");if(input)input.value=text;
+   speak("Ouvi o endereço: "+text+". Agora aperte o botão azul para mandar sua localização. Depois aperte o botão verde.");
+   return;
+ }
+ if(step==="payment"){
+   if(t.includes("pix"))return choosePayment("Pix");
+   if(t.includes("dinheiro"))return choosePayment("Dinheiro");
+   if(t.includes("cartao"))return choosePayment("Cartão");
+ }
+ if(step==="change"){
+   if(t.includes("sem troco")||t.includes("nao precisa"))return chooseChange(0);
+   const match=t.match(/\d+/);
+   if(match)return chooseChange(Number(match[0]));
+   const words={cinquenta:50,cem:100,duzentos:200};
+   for(const w in words)if(t.includes(w))return chooseChange(words[w]);
+ }
+ if(step==="name"){
+   const input=$("name-input");if(input)input.value=text;
+   state.name=text;return askFinal();
+ }
+ $("status").textContent="Ouvi: "+text+" — não entendi. Fale de novo ou toque num botão.";
+ speak("Não entendi. Fale de novo ou toque num botão.");
+}
+$("mic").onclick=()=>{
+ const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Rec){$("status").textContent="Este aparelho não aceita falar aqui. Toque nos botões.";speak("Este aparelho não aceita falar aqui. Toque nos botões.");return}
+ speechSynthesis&&speechSynthesis.cancel();
+ const rec=new Rec();rec.lang="pt-BR";rec.interimResults=false;rec.maxAlternatives=5;
+ $("mic").classList.add("listening");$("mic").textContent="🔴 Ouvindo... pode falar";
+ rec.onresult=e=>{
+   const alternatives=Array.from(e.results[0]).map(a=>a.transcript);
+   const score=text=>{const t=norm(text);let n=0;if(/pequena|media|grande|sim|nao|entrega|retirada|pix|dinheiro|cartao|sem borda/.test(t))n+=4;if(findFlavors(text).length)n+=5;return n};
+   handleSpeech(alternatives.sort((a,b)=>score(b)-score(a))[0]);
+ };
+ rec.onerror=()=>{$("status").textContent="Não consegui ouvir. Aperte e tente de novo."};
+ rec.onend=()=>{$("mic").classList.remove("listening");$("mic").textContent="🎙️ Responder falando"};
+ rec.start();
 };
 $("restart").onclick=()=>location.reload();
-</script>
-</body></html>
+renderSummary();
+</script></body></html>
