@@ -861,7 +861,6 @@ function showSuccess({ demo, summary, orderId, payment, total }) {
         ? "Isto foi só um teste: <b>o pedido NÃO foi enviado</b> para a pizzaria."
         : `Recebemos seu pedido${shortId ? ` <b>#${esc(shortId)}</b>` : ""}.<br>Se precisar falar com a gente, volte ao WhatsApp.`}</p>
       ${payment === "pix" ? `<p style="font-size:18px"><b>📱 Agora pague o Pix de ${money(total)}</b><br>Chave: <b>${esc(CONFIG.pixKey)}</b>${CONFIG.pixName ? `<br>Nome: ${esc(CONFIG.pixName)}` : ""}<br>Depois do pagamento, volte ao WhatsApp e mande o comprovante. Seu pedido só começa a ser preparado depois que a pizzaria confirmar o Pix.</p><button class="chip" type="button" id="success-copy-pix">📋 Copiar chave Pix</button>` : ""}
-      ${!demo && orderId ? `<div id="order-status-box" style="background:#fff7ed;border:3px solid #f59e0b;border-radius:18px;padding:18px;margin:14px 0;font-size:22px;line-height:1.4"><strong>⏳ Pedido enviado!</strong><br>Aguardando a pizzaria aceitar seu pedido.<br><span style="font-size:17px">Deixe esta tela aberta. Assim que aceitarmos, avisamos aqui.</span></div>` : ""}
       <div class="summary">${esc(summary)}</div>
       <button class="listen" type="button" id="success-listen">🔊 Ouvir o resumo</button>
       ${CONFIG.whatsappNumber ? `<a class="whats-btn" href="${whatsappLink(payment === "pix" ? `Olá! Fiz o pedido${shortId ? ` #${shortId}` : ""} pelo cardápio e vou mandar o comprovante do Pix de ${money(total)}.` : `Olá! Acabei de fazer um pedido pelo cardápio${shortId ? ` (#${shortId})` : ""}.`)}">${payment === "pix" ? "💬 Já paguei — mandar comprovante" : "💬 Voltar ao WhatsApp"}</a>` : ""}
@@ -877,51 +876,7 @@ function showSuccess({ demo, summary, orderId, payment, total }) {
     ? "Pedido de demonstração. Ele não foi enviado para a pizzaria."
     : "Pedido enviado com sucesso. Obrigado!");
   $("#success-close").onclick = () => { cart.length = 0; updateCartBar(); closeSheet(); window.scrollTo({top: 0, behavior: "smooth"}); };
-  speak(demo ? "Pedido de demonstração. Ele não foi enviado." : "Pedido enviado com sucesso. Aguardando a pizzaria aceitar. Deixe esta tela aberta.");
-  if (!demo && orderId) watchOrderStatus(orderId);
-}
-
-let orderStatusTimer = null;
-function watchOrderStatus(orderId) {
-  clearInterval(orderStatusTimer);
-  try { localStorage.setItem("pp_last_order", JSON.stringify({ id: orderId, at: Date.now() })); } catch {}
-  let lastStatus = "pending";
-  const messages = {
-    pending: ["⏳ Pedido enviado!", "Aguardando a pizzaria aceitar seu pedido.", "#f59e0b", "#fff7ed"],
-    making: ["✅ Pedido aceito!", "A pizzaria aceitou seu pedido e já está preparando. 🍕", "#15803d", "#dcfce7"],
-    ready: ["✅ Pedido aceito!", "Seu pedido está pronto. 🍕", "#15803d", "#dcfce7"],
-    delivery: ["🛵 Pedido aceito!", "Seu pedido saiu para entrega.", "#15803d", "#dcfce7"],
-    done: ["✅ Pedido entregue!", "Obrigado pela preferência! 🍕", "#15803d", "#dcfce7"],
-    cancelled: ["❌ Pedido cancelado", "Fale com a pizzaria pelo WhatsApp para saber mais.", "#b91c1c", "#fee2e2"],
-  };
-  const check = async () => {
-    const box = $("#order-status-box");
-    if (!box) { clearInterval(orderStatusTimer); return; }
-    try {
-      const base = CONFIG.ordersEndpoint.replace(/\/orders$/, "");
-      const response = await fetch(`${base}/orders/${encodeURIComponent(orderId)}/status`, { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) return;
-      const status = data.deliveryStatus || "pending";
-      const [title, text, border, bg] = messages[status] || messages.pending;
-      box.style.borderColor = border;
-      box.style.background = bg;
-      box.innerHTML = `<strong style="font-size:26px">${title}</strong><br>${text}${status === "pending" ? `<br><span style="font-size:17px">Deixe esta tela aberta. Assim que aceitarmos, avisamos aqui.</span>` : ""}`;
-      if (status !== lastStatus) {
-        if (["making", "ready", "delivery"].includes(status)) {
-          speak("Pedido aceito! A pizzaria aceitou seu pedido.");
-          try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {}
-          showToast("✅ Pedido aceito pela pizzaria!");
-        } else if (status === "cancelled") {
-          speak("Pedido cancelado. Fale com a pizzaria pelo WhatsApp.");
-        }
-        lastStatus = status;
-      }
-      if (["done", "cancelled"].includes(status)) clearInterval(orderStatusTimer);
-    } catch {}
-  };
-  check();
-  orderStatusTimer = setInterval(check, 10000);
+  speak(demo ? "Pedido de demonstração. Ele não foi enviado." : "Pedido enviado com sucesso. Obrigado!");
 }
 
 /* ---------- Ligação dos botões ---------- */
