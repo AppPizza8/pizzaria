@@ -382,7 +382,7 @@ const S = {
 // FIREBASE SYNC — opcional. Ativa para multi-dispositivo
 // ============================================================
 let firebaseDb=null,useFirebase=false,lastSyncAt=0;
-const SYNC_KEYS=['pp_users','pp_clients','pp_products','pp_borders','pp_orders','pp_tables','pp_movements','pp_v2','pp_finance_settings','pp_finance_movements','pp_finance_accounts','pp_finance_purchases','pp_finance_reserves','pp_finance_closings','pp_finance_cash','pp_promotions','pp_orders_day_start','pp_extras'];
+const SYNC_KEYS=['pp_users','pp_clients','pp_products','pp_borders','pp_orders','pp_tables','pp_movements','pp_v2','pp_finance_settings','pp_finance_movements','pp_finance_accounts','pp_finance_purchases','pp_finance_reserves','pp_finance_closings','pp_finance_cash','pp_promotions','pp_orders_day_start','pp_extras','pp_ingredients','pp_profit_settings','pp_stock_movements'];
 
 function setupFirebase(config){
   try{
@@ -524,6 +524,9 @@ function initData(){
   if(!S.get('pp_finance_cash',null)) S.set('pp_finance_cash',{openingCash:0,openingPix:0,movements:[]});
   if(!S.get('pp_promotions',null)) S.set('pp_promotions',[]);
   if(!S.get('pp_extras',null)) S.set('pp_extras',[]);
+  if(!S.get('pp_ingredients',null)) S.set('pp_ingredients',[]);
+  if(!S.get('pp_profit_settings',null)) S.set('pp_profit_settings',{otherP:0,otherM:0,otherG:0});
+  if(!S.get('pp_stock_movements',null)) S.set('pp_stock_movements',[]);
   const defaultBorders=[
     {id:1,name:'Sem Borda',price:0},
     {id:2,name:'Catupiry',price:6.00},
@@ -1871,8 +1874,8 @@ function clickMesa(id){
 // ============================================================
 let productsView='catalog';
 function products(el){
-  const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]), extras=S.get('pp_extras',[]);
-  const body=productsView==='extras'?`
+  const items=S.get('pp_products',[]), promotions=S.get('pp_promotions',[]), extras=S.get('pp_extras',[]), ingredients=S.get('pp_ingredients',[]);
+  const body=productsView==='calculator'?profitCalculatorBody(ingredients):productsView==='extras'?`
     <div class="table-box"><table><thead><tr><th>#</th><th>Adicional</th><th>Preço</th><th>Status</th><th>Ações</th></tr></thead><tbody>
       ${extras.map(e=>`<tr><td>${e.id}</td><td><strong>${e.name}</strong></td><td><strong style="color:#f0c000">${fmt(e.price)}</strong></td><td><span class="badge ${e.active?'badge-active':'badge-inactive'}">${e.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openExtraForm(${e.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleExtra(${e.id})">${e.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteExtra(${e.id})">🗑</button></td></tr>`).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Nenhum adicional cadastrado ainda. Toque em + Novo Adicional quando definir nome e preço.</td></tr>'}
     </tbody></table></div>`:productsView==='promotions'?`
@@ -1882,7 +1885,7 @@ function products(el){
     <div class="table-box"><table><thead><tr><th>#</th><th>Nome</th><th>Categoria</th><th>Tamanhos e Preços</th><th>Status</th><th>Ações</th></tr></thead><tbody>
       ${items.map(p=>`<tr><td>${p.id}</td><td><strong>${p.name}</strong>${p.description?`<br><span style="font-size:11px;color:var(--muted)">${p.description}</span>`:''}</td><td>${p.category}</td><td style="font-size:12px">${p.sizes?.map(s=>`<span style="background:var(--card2);padding:2px 8px;border-radius:10px;margin:2px;display:inline-block">${s.name}: ${fmt(s.price)}</span>`).join('')||'-'}</td><td><span class="badge ${p.active?'badge-active':'badge-inactive'}">${p.active?'Disponível':'❌ Em falta'}</span></td><td class="row-actions"><button class="btn btn-blue btn-xs" onclick="openProductForm(${p.id})">✏️ Editar</button><button class="btn btn-xs btn-gray" onclick="toggleProduct(${p.id})">${p.active?'Marcar em falta':'Voltou'}</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteProduct(${p.id})">🗑</button></td></tr>`).join('')}
     </tbody></table></div>`;
-  el.innerHTML=`<div class="page-header" style="margin-bottom:16px"><h2>${productsView==='promotions'?'⚡ Promoções':productsView==='extras'?'➕ Adicionais':'🍕 Produtos'}</h2><button class="btn btn-red" onclick="${productsView==='promotions'?'openPromotionForm()':productsView==='extras'?'openExtraForm()':'openProductForm()'}">+ ${productsView==='promotions'?'Nova Promoção':productsView==='extras'?'Novo Adicional':'Novo Produto'}</button></div><div class="cat-tabs" style="margin-bottom:16px"><button class="cat-tab ${productsView==='catalog'?'active':''}" onclick="switchProductsView('catalog')">🍕 Catálogo</button><button class="cat-tab ${productsView==='promotions'?'active':''}" onclick="switchProductsView('promotions')">⚡ Promoções</button><button class="cat-tab ${productsView==='extras'?'active':''}" onclick="switchProductsView('extras')">➕ Adicionais</button></div><div id="prod-alert" class="alert"></div>${body}`;
+  el.innerHTML=`<div class="page-header" style="margin-bottom:16px"><h2>${productsView==='promotions'?'⚡ Promoções':productsView==='extras'?'➕ Adicionais':productsView==='calculator'?'🧮 Calculadora de Lucro':'🍕 Produtos'}</h2><button class="btn btn-red" onclick="${productsView==='promotions'?'openPromotionForm()':productsView==='extras'?'openExtraForm()':productsView==='calculator'?'openIngredientForm()':'openProductForm()'}">+ ${productsView==='promotions'?'Nova Promoção':productsView==='extras'?'Novo Adicional':productsView==='calculator'?'Novo Ingrediente':'Novo Produto'}</button></div><div class="cat-tabs" style="margin-bottom:16px"><button class="cat-tab ${productsView==='catalog'?'active':''}" onclick="switchProductsView('catalog')">🍕 Catálogo</button><button class="cat-tab ${productsView==='promotions'?'active':''}" onclick="switchProductsView('promotions')">⚡ Promoções</button><button class="cat-tab ${productsView==='extras'?'active':''}" onclick="switchProductsView('extras')">➕ Adicionais</button><button class="cat-tab ${productsView==='calculator'?'active':''}" onclick="switchProductsView('calculator')">🧮 Calculadora de Lucro</button></div><div id="prod-alert" class="alert"></div>${body}`;
 }
 function switchProductsView(view){productsView=view;navigate('products')}
 
@@ -1893,6 +1896,120 @@ function openExtraForm(id){
 function saveExtra(id){const name=document.getElementById('ex-name').value.trim(),price=parseFloat(document.getElementById('ex-price').value),items=S.get('pp_extras',[]);if(!name||isNaN(price)||price<0){alert('Informe nome e preço válidos');return}const data={id:id||nextId(items),name,price,active:document.getElementById('ex-active').checked};const i=items.findIndex(x=>x.id===id);if(i>=0)items[i]=data;else items.push(data);S.set('pp_extras',items);closeModal();productsView='extras';navigate('products')}
 function toggleExtra(id){const items=S.get('pp_extras',[]),e=items.find(x=>x.id===id);if(e){e.active=!e.active;S.set('pp_extras',items);navigate('products')}}
 function deleteExtra(id){if(!confirm('Excluir este adicional?'))return;S.set('pp_extras',S.get('pp_extras',[]).filter(e=>e.id!==id));navigate('products')}
+function ingredientCost(i,size){
+  const qty=Number(i.packageQty)||0, price=Number(i.purchasePrice)||0, use=Number(i['use'+size])||0;
+  return qty>0?price/qty*use:0;
+}
+function ingredientYield(i,size){
+  const use=Number(i['use'+size])||0;
+  return use>0?Math.floor((Number(i.packageQty)||0)/use):0;
+}
+function profitCalculatorBody(ingredients){
+  const settings=S.get('pp_profit_settings',{otherP:0,otherM:0,otherG:0});
+  const costs={P:0,M:0,G:0};
+  ingredients.forEach(i=>{['P','M','G'].forEach(size=>costs[size]+=ingredientCost(i,size))});
+  const bands=[
+    {name:'Tradicionais',P:28,M:48,G:58},
+    {name:'Clássicas',P:30,M:53,G:62},
+    {name:'Especiais',P:32,M:55,G:65}
+  ];
+  const profitRows=bands.map(band=>`<tr><td><strong>${band.name}</strong></td>${['P','M','G'].map(size=>{
+    const other=Number(settings['other'+size])||0;
+    const totalCost=costs[size]+other;
+    const profit=band[size]-totalCost;
+    const margin=band[size]?profit/band[size]*100:0;
+    return `<td>Venda ${fmt(band[size])}<br>Custo ${fmt(totalCost)}<br><strong style="color:${profit>=0?'#22c55e':'var(--red)'}">Lucro ${fmt(profit)} (${margin.toFixed(1).replace('.',',')}%)</strong></td>`;
+  }).join('')}</tr>`).join('');
+  const rows=ingredients.map(i=>{
+    const stock=Number(i.stockQty)||0,min=Number(i.minStock)||0;
+    const low=min>0&&stock<=min;
+    return `<tr><td><strong>${i.name}</strong>${i.supplier?`<br><span style="font-size:11px;color:var(--muted)">${i.supplier}</span>`:''}</td>
+    <td>${fmt(i.purchasePrice)}<br><span style="font-size:11px;color:var(--muted)">${i.packageQty} ${i.unit}</span></td>
+    <td>P ${i.useP||0} ${i.unit}: <strong>${fmt(ingredientCost(i,'P'))}</strong><br>M ${i.useM||0} ${i.unit}: <strong>${fmt(ingredientCost(i,'M'))}</strong><br>G ${i.useG||0} ${i.unit}: <strong>${fmt(ingredientCost(i,'G'))}</strong></td>
+    <td>${ingredientYield(i,'G')} pizzas G<br><span style="font-size:11px;color:var(--muted)">por compra</span></td>
+    <td><strong style="color:${low?'var(--red)':'inherit'}">${stock} ${i.unit}</strong>${min?`<br><span style="font-size:11px;color:var(--muted)">mínimo ${min} ${i.unit}</span>`:''}${low?'<br><span class="badge badge-inactive">⚠️ Estoque baixo</span>':''}</td>
+    <td class="row-actions"><button class="btn btn-xs" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.3)" onclick="adjustIngredientStock(${i.id},1)">+ Entrada</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="adjustIngredientStock(${i.id},-1)">− Saída</button><button class="btn btn-blue btn-xs" onclick="openIngredientForm(${i.id})">✏️ Editar</button><button class="btn btn-xs" style="background:rgba(230,57,70,.15);color:var(--red);border:1px solid rgba(230,57,70,.3)" onclick="deleteIngredient(${i.id})">🗑</button></td></tr>`;
+  }).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px">Nenhum ingrediente cadastrado. Toque em + Novo Ingrediente e coloque quanto pagou, a quantidade comprada e quanto usa em cada pizza.</td></tr>';
+  return `
+  <div class="table-box" style="margin-bottom:16px"><table><thead><tr><th>Resumo por pizza</th><th>P Pequena</th><th>M Média</th><th>G Grande</th></tr></thead><tbody>
+    <tr><td><strong>Custo dos ingredientes</strong></td><td><strong>${fmt(costs.P)}</strong></td><td><strong>${fmt(costs.M)}</strong></td><td><strong>${fmt(costs.G)}</strong></td></tr>
+    <tr><td>Outros custos por pizza<br><span style="font-size:11px;color:var(--muted)">gás, caixa, energia etc.</span></td>
+    ${['P','M','G'].map(size=>`<td><input type="number" step="0.01" min="0" value="${settings['other'+size]||0}" onchange="saveProfitSetting('${size}',this.value)" style="width:110px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--card2);color:inherit"></td>`).join('')}</tr>
+    ${profitRows}
+  </tbody></table></div>
+  <div class="table-box"><table><thead><tr><th>Ingrediente</th><th>Compra</th><th>Custo em cada pizza</th><th>Rendimento</th><th>Estoque atual</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p style="color:var(--muted);font-size:13px;line-height:1.5">Exemplo: mussarela a R$ 28,90 o quilo → valor pago 28,90, quantidade comprada 1 kg, uso na G 0,3 kg. O custo dela na pizza grande será R$ 8,67. O estoque já fica cadastrado para, futuramente, baixar sozinho a cada pizza vendida.</p>`;
+}
+function saveProfitSetting(size,value){
+  const settings=S.get('pp_profit_settings',{otherP:0,otherM:0,otherG:0});
+  settings['other'+size]=Math.max(0,parseFloat(value)||0);
+  S.set('pp_profit_settings',settings);navigate('products');
+}
+function openIngredientForm(id){
+  const items=S.get('pp_ingredients',[]),i=id?items.find(x=>x.id===id):null;
+  const units=['kg','g','L','ml','un'];
+  openModal(`<div class="modal"><h3>${i?'✏️ Editar Ingrediente':'🧮 Novo Ingrediente'}</h3>
+  <div class="form-row"><label>Nome do ingrediente</label><input id="ing-name" value="${i?.name||''}" placeholder="Ex.: Mussarela"></div>
+  <div class="form-row"><label>Valor pago na compra (R$)</label><input id="ing-price" type="number" step="0.01" min="0" value="${i?.purchasePrice??''}" placeholder="Ex.: 28,90" oninput="previewIngredient()"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div class="form-row"><label>Quantidade comprada</label><input id="ing-qty" type="number" step="0.001" min="0" value="${i?.packageQty??''}" placeholder="Ex.: 1" oninput="previewIngredient()"></div>
+    <div class="form-row"><label>Unidade</label><select id="ing-unit" onchange="previewIngredient()">${units.map(u=>`<option value="${u}" ${i?.unit===u?'selected':''}>${u}</option>`).join('')}</select></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+    <div class="form-row"><label>Usa na P</label><input id="ing-useP" type="number" step="0.001" min="0" value="${i?.useP??''}" placeholder="Ex.: 0,15" oninput="previewIngredient()"></div>
+    <div class="form-row"><label>Usa na M</label><input id="ing-useM" type="number" step="0.001" min="0" value="${i?.useM??''}" placeholder="Ex.: 0,25" oninput="previewIngredient()"></div>
+    <div class="form-row"><label>Usa na G</label><input id="ing-useG" type="number" step="0.001" min="0" value="${i?.useG??''}" placeholder="Ex.: 0,3" oninput="previewIngredient()"></div>
+  </div>
+  <div id="ing-preview" style="background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:10px;padding:12px;margin:10px 0;line-height:1.6"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div class="form-row"><label>Estoque atual</label><input id="ing-stock" type="number" step="0.001" min="0" value="${i?.stockQty??0}"></div>
+    <div class="form-row"><label>Estoque mínimo</label><input id="ing-min" type="number" step="0.001" min="0" value="${i?.minStock??0}"></div>
+  </div>
+  <div class="form-row"><label>Fornecedor (opcional)</label><input id="ing-supplier" value="${i?.supplier||''}" placeholder="Ex.: Coisas do Sertão"></div>
+  <div class="modal-footer"><button class="btn btn-gray" onclick="closeModal()">Cancelar</button><button class="btn btn-red" onclick="saveIngredient(${id||'null'})">Salvar</button></div></div>`);
+  previewIngredient();
+}
+function previewIngredient(){
+  const price=parseFloat(document.getElementById('ing-price')?.value)||0;
+  const qty=parseFloat(document.getElementById('ing-qty')?.value)||0;
+  const unit=document.getElementById('ing-unit')?.value||'kg';
+  const uses={P:parseFloat(document.getElementById('ing-useP')?.value)||0,M:parseFloat(document.getElementById('ing-useM')?.value)||0,G:parseFloat(document.getElementById('ing-useG')?.value)||0};
+  const el=document.getElementById('ing-preview');if(!el)return;
+  if(!price||!qty){el.innerHTML='Coloque o valor pago e a quantidade comprada para ver o custo em cada pizza.';return}
+  const cost=size=>price/qty*uses[size];
+  const yieldG=uses.G?Math.floor(qty/uses.G):0;
+  el.innerHTML=`<strong>Custo deste ingrediente:</strong><br>P: ${fmt(cost('P'))} · M: ${fmt(cost('M'))} · G: ${fmt(cost('G'))}<br><span style="color:var(--muted)">Essa compra rende ${yieldG} pizzas grandes (${qty} ${unit}).</span>`;
+}
+function saveIngredient(id){
+  const name=document.getElementById('ing-name').value.trim();
+  const purchasePrice=parseFloat(document.getElementById('ing-price').value);
+  const packageQty=parseFloat(document.getElementById('ing-qty').value);
+  if(!name||isNaN(purchasePrice)||purchasePrice<0||isNaN(packageQty)||packageQty<=0){alert('Informe nome, valor pago e quantidade comprada válidos');return}
+  const items=S.get('pp_ingredients',[]);
+  const data={id:id||nextId(items),name,purchasePrice,packageQty,unit:document.getElementById('ing-unit').value,
+    useP:parseFloat(document.getElementById('ing-useP').value)||0,useM:parseFloat(document.getElementById('ing-useM').value)||0,useG:parseFloat(document.getElementById('ing-useG').value)||0,
+    stockQty:parseFloat(document.getElementById('ing-stock').value)||0,minStock:parseFloat(document.getElementById('ing-min').value)||0,
+    supplier:document.getElementById('ing-supplier').value.trim()};
+  const idx=items.findIndex(x=>x.id===id);
+  if(idx>=0)items[idx]=data;else items.push(data);
+  S.set('pp_ingredients',items);closeModal();productsView='calculator';navigate('products');
+}
+function adjustIngredientStock(id,direction){
+  const items=S.get('pp_ingredients',[]),i=items.find(x=>x.id===id);if(!i)return;
+  const qty=parseFloat(prompt((direction>0?'Entrada de estoque: quantos ':'Saída de estoque: quantos ')+i.unit+' de '+i.name+'?'));
+  if(isNaN(qty)||qty<=0)return;
+  i.stockQty=Math.max(0,(Number(i.stockQty)||0)+direction*qty);
+  S.set('pp_ingredients',items);
+  const movements=S.get('pp_stock_movements',[]);
+  movements.push({id:nextId(movements),ingredientId:id,ingredientName:i.name,type:direction>0?'entrada':'saida',qty,unit:i.unit,stockAfter:i.stockQty,createdAt:new Date().toISOString()});
+  S.set('pp_stock_movements',movements);
+  navigate('products');
+}
+function deleteIngredient(id){
+  if(!confirm('Excluir este ingrediente da calculadora?'))return;
+  S.set('pp_ingredients',S.get('pp_ingredients',[]).filter(i=>i.id!==id));navigate('products');
+}
+
 
 function openPromotionForm(id){
   const items=S.get('pp_promotions',[]),p=id?items.find(x=>x.id===id):null;
