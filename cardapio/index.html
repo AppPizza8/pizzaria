@@ -345,7 +345,7 @@ function renderPizzas() {
     { title: "Clássicas", pizzas: PIZZAS.slice(8, 11) },
     { title: "Especiais", pizzas: PIZZAS.slice(11, 14) },
   ];
-  $("#pizza-menu").innerHTML = groups.map((group) => `
+  $("#pizza-menu").innerHTML = groups.map((group) => ({...group, pizzas: group.pizzas.filter((pizza) => !unavailableIds.has(pizza.id))})).filter((group) => group.pizzas.length).map((group) => `
     <section class="menu-group" aria-label="Pizzas ${esc(group.title)}">
       <div class="menu-head" aria-hidden="true">
         <span class="menu-section-title">${esc(group.title)}</span>
@@ -463,8 +463,13 @@ function renderMenu() {
       <button class="add-btn" type="button" data-add-simple="${kind}:${item.id}" ${unavailableIds.has(item.id) ? "disabled" : ""}>${unavailableIds.has(item.id) ? "❌ Em falta hoje" : `➕ Adicionar · ${money(item.price)}`}</button>
     </article>`;
 
-  $("#drink-grid").innerHTML = DRINKS.map((item) => simpleCard(item, "bebida")).join("");
-  $("#snack-grid").innerHTML = SNACKS.map((item) => simpleCard(item, "salgado")).join("");
+  const drinks = DRINKS.filter((item) => !unavailableIds.has(item.id));
+  const snacks = SNACKS.filter((item) => !unavailableIds.has(item.id));
+  $("#drink-grid").innerHTML = drinks.map((item) => simpleCard(item, "bebida")).join("");
+  $("#snack-grid").innerHTML = snacks.map((item) => simpleCard(item, "salgado")).join("");
+  const drinkSection = $("#drink-section"), snackSection = $("#snack-section");
+  if (drinkSection) drinkSection.style.display = drinks.length ? "" : "none";
+  if (snackSection) snackSection.style.display = snacks.length ? "" : "none";
 }
 
 function cartTotal() { return cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0); }
