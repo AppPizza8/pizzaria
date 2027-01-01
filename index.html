@@ -2436,6 +2436,9 @@ function settings(el){
         <button class="btn btn-gray btn-sm" onclick="document.getElementById('import-file').click()">📤 Importar Dados</button>
         <input type="file" id="import-file" style="display:none" onchange="importBackup(this)">
       </div>
+      <h3 style="margin:20px 0 12px;color:var(--red)">🧹 Começar do zero</h3>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Apaga todos os pedidos e todo o financeiro (caixa, entradas, saídas, compras, reservas e fechamentos). Produtos, clientes, usuários, adicionais e ingredientes ficam. Um backup é baixado antes de apagar.</p>
+      <button class="btn btn-red btn-sm" onclick="resetOrdersAndFinance()">🧹 Zerar pedidos e financeiro</button>
       <div id="settings-alert" class="alert" style="margin-top:10px"></div>
     </div>
   </div>`;
@@ -2463,6 +2466,26 @@ function exportBackup(){
   const a = document.createElement('a');
   a.href = url; a.download = `backup_pizzaria_${new Date().toISOString().split('T')[0]}.json`;
   a.click();
+}
+
+function resetOrdersAndFinance(){
+  if(currentUser?.role!=='admin'){alert('Só o administrador pode zerar pedidos e financeiro.');return;}
+  const orders=S.get('pp_orders',[]);
+  if(!confirm(`Zerar ${orders.length} pedido(s) e todo o financeiro?\n\nProdutos, clientes, usuários, adicionais e ingredientes NÃO serão apagados.\n\nUm backup será baixado antes.`))return;
+  if(prompt('Para confirmar, digite ZERAR')!=='ZERAR'){alert('Cancelado. Nada foi apagado.');return;}
+  exportBackup();
+  S.set('pp_orders',[]);
+  S.set('pp_movements',[]);
+  S.set('pp_finance_movements',[]);
+  S.set('pp_finance_purchases',[]);
+  S.set('pp_finance_reserves',[]);
+  S.set('pp_finance_closings',[]);
+  S.set('pp_finance_cash',{openingCash:0,openingPix:0,movements:[]});
+  S.set('pp_finance_accounts',S.get('pp_finance_accounts',[]).map(a=>({...a,accumulated:0,status:'open'})));
+  S.set('pp_tables',S.get('pp_tables',[]).map(t=>({...t,status:'free',orderId:null})));
+  localStorage.removeItem('pp_orders_day_start');
+  alert('✅ Pedidos e financeiro zerados. Começando do zero!');
+  location.reload();
 }
 
 function importBackup(input){
